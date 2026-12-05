@@ -3,10 +3,16 @@ package com.xmwengxing.cfpilot
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
@@ -17,6 +23,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -42,29 +50,112 @@ class MainActivity : AppCompatActivity() {
 
     private var webView: WebView? = null
     private var statusView: TextView? = null
+    private var splashView: LinearLayout? = null
+    private var progressView: ProgressBar? = null
     private var container: FrameLayout? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val pollIntervalMs = 300L
     private val pollTimeoutMs = 20_000L
 
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            value.toFloat(),
+            resources.displayMetrics
+        ).toInt()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        window.statusBarColor = 0xFF060E1C.toInt()
+        window.navigationBarColor = 0xFF060E1C.toInt()
+
+        val oceanBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF0C1B33.toInt(), 0xFF091529.toInt(), 0xFF060D1B.toInt())
+        )
 
         container = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(0xFF0B0D12.toInt())
+            background = oceanBg
         }
+
+        val badgeBg = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF5B8DFF.toInt(), 0xFF9B74FF.toInt())
+        ).apply {
+            cornerRadius = dp(18).toFloat()
+        }
+
+        val badgeView = TextView(this).apply {
+            text = "CP"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 20f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = badgeBg
+            layoutParams = LinearLayout.LayoutParams(dp(60), dp(60)).apply {
+                bottomMargin = dp(18)
+            }
+        }
+
+        val titleView = TextView(this).apply {
+            text = "CFPilot"
+            setTextColor(0xFFF3F7FF.toInt())
+            textSize = 22f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }
+
+        val subtitleView = TextView(this).apply {
+            text = "部署与网络维护"
+            setTextColor(0xFF7089B0.toInt())
+            textSize = 13f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(24)
+            }
+        }
+
+        progressView = ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(0xFF93A8FF.toInt())
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                bottomMargin = dp(14)
+            }
+        }
+
         statusView = TextView(this).apply {
             text = "正在启动本地服务…"
-            setTextColor(0xFF9AA4B2.toInt())
-            textSize = 14f
-            setPadding(32, 64, 32, 32)
+            setTextColor(0xFFA2B8D8.toInt())
+            textSize = 13.5f
+            gravity = Gravity.CENTER
+            setPadding(dp(24), 0, dp(24), 0)
         }
-        container?.addView(statusView)
+
+        splashView = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            addView(badgeView)
+            addView(titleView)
+            addView(subtitleView)
+            addView(progressView)
+            addView(statusView)
+        }
+
+        container?.addView(splashView)
         setContentView(container)
 
         requestNotificationPermissionIfNeeded()
@@ -85,6 +176,8 @@ class MainActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return
                 val err = ServerService.error
                 if (err != null) {
+                    progressView?.visibility = View.GONE
+                    statusView?.setTextColor(0xFFFDA4AF.toInt())
                     statusView?.text = "启动失败：$err"
                     return
                 }
@@ -94,6 +187,8 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
                 if (System.currentTimeMillis() > deadline) {
+                    progressView?.visibility = View.GONE
+                    statusView?.setTextColor(0xFFFCD34D.toInt())
                     statusView?.text = "启动超时，请重试"
                     return
                 }
@@ -104,12 +199,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPanel(url: String) {
-        statusView?.visibility = android.view.View.GONE
+        splashView?.visibility = View.GONE
         val wv = WebView(this).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
+            setBackgroundColor(0xFF060E1C.toInt())
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true

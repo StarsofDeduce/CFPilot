@@ -2152,7 +2152,7 @@
     .edge-pick-row select { max-width: 420px; }
 
     /* --------------------------------------------------------------
-       响应式：窄屏与移动端折叠为顶部单行导航
+       响应式：窄屏与移动端（含 Android WebView）折叠为顶部单行导航
        -------------------------------------------------------------- */
     @media (max-width: 980px) {
       .app {
@@ -2171,33 +2171,52 @@
         align-items: center;
         gap: 10px;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
       }
+      .sidebar::-webkit-scrollbar,
+      nav.tabs::-webkit-scrollbar { display: none; }
       .sidebar-brand {
         padding: 0 10px 0 0;
         margin: 0;
+        flex: 0 0 auto;
       }
       .sidebar-foot { display: none; }
       nav.tabs {
         flex-direction: row;
         flex-wrap: nowrap;
         overflow-x: auto;
-        gap: 4px;
-        padding: 0;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 6px;
+        padding: 2px 0;
       }
       nav.tabs button {
         width: auto;
         flex: 0 0 auto;
-        padding: 7px 13px;
+        padding: 8px 14px;
+        min-height: 36px;
         font-size: 13px;
         white-space: nowrap;
       }
-      header.top { padding: 10px 16px 6px; min-height: 46px; }
-      .pages { padding: 14px 16px 24px; }
-      .card { padding: 18px; }
+      header.top {
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 6px;
+        min-height: 46px;
+      }
+      .pages {
+        padding: 14px 14px calc(24px + env(safe-area-inset-bottom, 0px));
+      }
+      .card { padding: 18px; border-radius: 16px; }
       .row { flex-wrap: wrap; }
       .row > .field { flex: 1 1 100%; }
       .row > input[type="password"],
       .row > input[type="text"] { flex: 1 1 100%; min-width: 100%; }
+      .table-wrap,
+      .scan-table-wrap,
+      .relay-table-wrap {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
       .mesh-statusbar { flex-direction: column; align-items: stretch; gap: 10px; position: static; }
       .mesh-status-actions { justify-content: flex-start; }
       .mesh-grid { display: flex; flex-direction: column; }
@@ -2206,17 +2225,25 @@
       .mesh-advanced-modal { width: calc(100vw - 24px); max-height: calc(100vh - 24px); }
       .mesh-advanced-modal .modal-body { padding: 6px 14px 16px; }
       .mesh-danger { align-items: flex-start; flex-direction: column; }
-      .topo-stage { height: 300px; }
+      .topo-stage { height: 280px; }
       .topo-badge { top: 8px; right: 8px; }
     }
     @media (max-width: 600px) {
+      header.top { padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 6px; gap: 8px; }
       header.top .sub { display: none; }
-      .sidebar-brand { padding-right: 6px; }
+      header.top h1 { font-size: 15px; }
+      .sidebar { padding: 6px 12px; gap: 8px; }
+      .sidebar-brand { padding-right: 4px; }
       .sidebar-brand .logo { width: 28px; height: 28px; border-radius: 8px; }
       .sidebar-brand .logo svg { width: 16px; height: 16px; }
       .sidebar-brand .brand-meta { display: none; }
+      .pages { padding: 12px 12px calc(20px + env(safe-area-inset-bottom, 0px)); }
+      .card { padding: 15px; border-radius: 15px; }
+      .btn { min-height: 38px; padding: 8px 14px; }
+      .btn-sm { min-height: 34px; }
+      .log-panel { max-height: 40vh; padding-bottom: env(safe-area-inset-bottom, 0px); }
       .mesh-status-actions .btn { flex: 1 1 auto; }
-      .mesh-side-card { padding: 16px; }
+      .mesh-side-card { padding: 15px; }
     }
     @media (prefers-reduced-motion: reduce) {
       .topo-empty-ring span,
