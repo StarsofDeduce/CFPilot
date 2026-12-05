@@ -111,15 +111,15 @@ class MainActivity : Activity() {
         when (tone) {
             StatusTone.RUNNING -> {
                 statusText.setBackgroundResource(R.drawable.bg_status_running)
-                statusText.setTextColor(0xFF6EE7B7.toInt())
+                statusText.setTextColor(getColor(R.color.status_running_fg))
             }
             StatusTone.ERROR -> {
                 statusText.setBackgroundResource(R.drawable.bg_status_error)
-                statusText.setTextColor(0xFFFDA4AF.toInt())
+                statusText.setTextColor(getColor(R.color.status_error_fg))
             }
             StatusTone.IDLE -> {
                 statusText.setBackgroundResource(R.drawable.bg_status_idle)
-                statusText.setTextColor(0xFFA2B8D8.toInt())
+                statusText.setTextColor(getColor(R.color.status_idle_fg))
             }
         }
     }
@@ -181,10 +181,10 @@ class MainActivity : Activity() {
         }
         if (running && !busy) {
             btnToggle.setBackgroundResource(R.drawable.bg_btn_stop)
-            btnToggle.setTextColor(0xFFFDA4AF.toInt())
+            btnToggle.setTextColor(getColor(R.color.btn_stop_fg))
         } else {
             btnToggle.setBackgroundResource(R.drawable.bg_btn_primary)
-            btnToggle.setTextColor(0xFF091428.toInt())
+            btnToggle.setTextColor(getColor(R.color.btn_primary_fg))
         }
     }
 

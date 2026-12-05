@@ -2,19 +2,19 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="#3AF4728A" />
+            <solid android:color="@color/btn_stop_pressed" />
             <stroke
                 android:width="1dp"
-                android:color="#80FDA4AF" />
+                android:color="@color/btn_stop_stroke" />
             <corners android:radius="999dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#26F4728A" />
+            <solid android:color="@color/btn_stop_bg" />
             <stroke
                 android:width="1dp"
-                android:color="#5CFDA4AF" />
+                android:color="@color/btn_stop_stroke" />
             <corners android:radius="999dp" />
         </shape>
     </item>

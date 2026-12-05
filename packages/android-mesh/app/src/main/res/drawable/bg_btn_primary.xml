@@ -2,7 +2,7 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_enabled="false">
         <shape android:shape="rectangle">
-            <solid android:color="#4DDCE6FF" />
+            <solid android:color="@color/btn_primary_disabled" />
             <corners android:radius="999dp" />
         </shape>
     </item>
@@ -10,8 +10,8 @@
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:startColor="#FFFFFF"
-                android:endColor="#CEDDFF"
+                android:startColor="@color/btn_primary_pressed_start"
+                android:endColor="@color/btn_primary_pressed_end"
                 android:type="linear" />
             <corners android:radius="999dp" />
         </shape>
@@ -20,8 +20,8 @@
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:startColor="#F6F9FF"
-                android:endColor="#DCE6FF"
+                android:startColor="@color/btn_primary_start"
+                android:endColor="@color/btn_primary_end"
                 android:type="linear" />
             <corners android:radius="999dp" />
         </shape>

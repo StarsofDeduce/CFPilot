@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 浅色模式冷启动色板：淡雾浅蓝紫（与 packages/ui 亮色主题一致） -->
+    <color name="splash_bg_start">#F4F7FD</color>
+    <color name="splash_bg_center">#EAF0FB</color>
+    <color name="splash_bg_end">#E4ECFA</color>
+    <color name="window_bg">#EEF3FB</color>
+    <color name="status_bar_bg">#F4F7FD</color>
+    <color name="nav_bar_bg">#E4ECFA</color>
+    <color name="splash_title">#131C31</color>
+    <color name="splash_subtitle">#6D7F9F</color>
+    <color name="splash_status">#4A5D80</color>
+    <color name="splash_accent">#4F6EF2</color>
+    <color name="splash_error">#DC2626</color>
+    <color name="splash_warn">#B45309</color>
+</resources>
