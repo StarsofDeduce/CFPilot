@@ -68,12 +68,16 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.statusBarColor = 0xFF060E1C.toInt()
-        window.navigationBarColor = 0xFF060E1C.toInt()
+        window.statusBarColor = getColor(R.color.status_bar_bg)
+        window.navigationBarColor = getColor(R.color.nav_bar_bg)
 
         val oceanBg = GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF0C1B33.toInt(), 0xFF091529.toInt(), 0xFF060D1B.toInt())
+            intArrayOf(
+                getColor(R.color.splash_bg_start),
+                getColor(R.color.splash_bg_center),
+                getColor(R.color.splash_bg_end)
+            )
         )
 
         container = FrameLayout(this).apply {
@@ -105,7 +109,7 @@ class MainActivity : AppCompatActivity() {
 
         val titleView = TextView(this).apply {
             text = "CFPilot"
-            setTextColor(0xFFF3F7FF.toInt())
+            setTextColor(getColor(R.color.splash_title))
             textSize = 22f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -113,7 +117,7 @@ class MainActivity : AppCompatActivity() {
 
         val subtitleView = TextView(this).apply {
             text = "部署与网络维护"
-            setTextColor(0xFF7089B0.toInt())
+            setTextColor(getColor(R.color.splash_subtitle))
             textSize = 13f
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
@@ -127,7 +131,7 @@ class MainActivity : AppCompatActivity() {
 
         progressView = ProgressBar(this).apply {
             isIndeterminate = true
-            indeterminateTintList = ColorStateList.valueOf(0xFF93A8FF.toInt())
+            indeterminateTintList = ColorStateList.valueOf(getColor(R.color.splash_accent))
             layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
                 bottomMargin = dp(14)
             }
@@ -135,7 +139,7 @@ class MainActivity : AppCompatActivity() {
 
         statusView = TextView(this).apply {
             text = "正在启动本地服务…"
-            setTextColor(0xFFA2B8D8.toInt())
+            setTextColor(getColor(R.color.splash_status))
             textSize = 13.5f
             gravity = Gravity.CENTER
             setPadding(dp(24), 0, dp(24), 0)
@@ -177,7 +181,7 @@ class MainActivity : AppCompatActivity() {
                 val err = ServerService.error
                 if (err != null) {
                     progressView?.visibility = View.GONE
-                    statusView?.setTextColor(0xFFFDA4AF.toInt())
+                    statusView?.setTextColor(getColor(R.color.splash_error))
                     statusView?.text = "启动失败：$err"
                     return
                 }
@@ -188,7 +192,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 if (System.currentTimeMillis() > deadline) {
                     progressView?.visibility = View.GONE
-                    statusView?.setTextColor(0xFFFCD34D.toInt())
+                    statusView?.setTextColor(getColor(R.color.splash_warn))
                     statusView?.text = "启动超时，请重试"
                     return
                 }
@@ -205,7 +209,7 @@ class MainActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(0xFF060E1C.toInt())
+            setBackgroundColor(getColor(R.color.window_bg))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.useWideViewPort = true

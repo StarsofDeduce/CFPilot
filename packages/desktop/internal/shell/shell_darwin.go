@@ -107,11 +107,24 @@ bool cfpShellCreate(const char* title, const char* url, const char* script, doub
                                                      defer:NO];
   // releasedWhenClosed 必须是 NO：关窗只是隐藏，窗口对象还要复用。
   [window setReleasedWhenClosed:NO];
-  // 深海蓝窗口底色（#060E1C），与新版界面首屏一致，避免冷启动及缩放瞬间露白。
-  [window setBackgroundColor:[NSColor colorWithSRGBRed:(6.0 / 255.0)
-                                                 green:(14.0 / 255.0)
-                                                  blue:(28.0 / 255.0)
-                                                 alpha:1.0]];
+  // 跟随系统明暗的窗口底色（暗色 #060E1C / 浅色 #EEF3FB），与新版界面首屏对齐，避免冷启动及缩放露白。
+  if (@available(macOS 10.15, *)) {
+    [window setBackgroundColor:
+      [NSColor colorWithName:nil dynamicProvider:^NSColor*(NSAppearance* appearance) {
+        NSAppearanceName match = [appearance bestMatchFromAppearancesWithNames:@[
+          NSAppearanceNameDarkAqua, NSAppearanceNameAqua
+        ]];
+        if ([match isEqualToString:NSAppearanceNameDarkAqua]) {
+          return [NSColor colorWithSRGBRed:(6.0 / 255.0) green:(14.0 / 255.0) blue:(28.0 / 255.0) alpha:1.0];
+        }
+        return [NSColor colorWithSRGBRed:(238.0 / 255.0) green:(243.0 / 255.0) blue:(251.0 / 255.0) alpha:1.0];
+      }]];
+  } else {
+    [window setBackgroundColor:[NSColor colorWithSRGBRed:(6.0 / 255.0)
+                                                   green:(14.0 / 255.0)
+                                                    blue:(28.0 / 255.0)
+                                                   alpha:1.0]];
+  }
   [window setTitle:[NSString stringWithUTF8String:title]];
   [window setMinSize:NSMakeSize(900, 600)];
   [window center];

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 暗色模式：深海丝绒蓝 + 暮紫轻雾（与桌面端 / 云端面板暗色主题统一） -->
+    <color name="canvas_start">#0C1B33</color>
+    <color name="canvas_center">#091529</color>
+    <color name="canvas_end">#060D1B</color>
+    <color name="window_bg">#060E1C</color>
+    <color name="status_bar_bg">#0C1B33</color>
+    <color name="nav_bar_bg">#060E1C</color>
+
+    <color name="card_start">#172844</color>
+    <color name="card_end">#0F1C34</color>
+    <color name="card_stroke">#1CC8DEFF</color>
+
+    <color name="code_bg">#081224</color>
+    <color name="code_stroke">#1AC8DEFF</color>
+    <color name="code_line_1">#93C5FD</color>
+    <color name="code_line_2">#B4B8FF</color>
+
+    <color name="input_bg">#0A1529</color>
+    <color name="input_bg_focused">#0E1D37</color>
+    <color name="input_stroke">#1EC8DEFF</color>
+    <color name="input_stroke_focused">#94B4A6FF</color>
+
+    <color name="text_primary">#F3F7FF</color>
+    <color name="text_secondary">#A2B8D8</color>
+    <color name="text_muted">#7089B0</color>
+    <color name="text_hint">#5B7399</color>
+    <color name="text_check">#DCE7FA</color>
+    <color name="accent">#93A8FF</color>
+
+    <color name="btn_primary_start">#F6F9FF</color>
+    <color name="btn_primary_end">#DCE6FF</color>
+    <color name="btn_primary_pressed_start">#FFFFFF</color>
+    <color name="btn_primary_pressed_end">#CEDDFF</color>
+    <color name="btn_primary_disabled">#4DDCE6FF</color>
+    <color name="btn_primary_fg">#091428</color>
+
+    <color name="btn_ghost_bg">#18C0D8FF</color>
+    <color name="btn_ghost_pressed">#29C8DEFF</color>
+    <color name="btn_ghost_stroke">#24C8DEFF</color>
+    <color name="btn_ghost_fg">#DCE7FA</color>
+
+    <color name="btn_stop_bg">#26F4728A</color>
+    <color name="btn_stop_pressed">#3AF4728A</color>
+    <color name="btn_stop_stroke">#5CFDA4AF</color>
+    <color name="btn_stop_fg">#FDA4AF</color>
+
+    <color name="status_idle_bg">#18C0D8FF</color>
+    <color name="status_idle_stroke">#1FC8DEFF</color>
+    <color name="status_idle_fg">#A2B8D8</color>
+
+    <color name="status_running_bg">#206EE7B7</color>
+    <color name="status_running_stroke">#4D6EE7B7</color>
+    <color name="status_running_fg">#6EE7B7</color>
+
+    <color name="status_error_bg">#24F4728A</color>
+    <color name="status_error_stroke">#52FDA4AF</color>
+    <color name="status_error_fg">#FDA4AF</color>
+
+    <color name="bottom_bar_bg">#E6081224</color>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      暗色模式：与新版 packages/ui 深海丝绒蓝主题对齐，消除冷启动闪白。
+    -->
+    <style name="Theme.CFPilot" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:statusBarColor">@color/status_bar_bg</item>
+        <item name="android:navigationBarColor">@color/nav_bar_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorPrimary">@color/splash_accent</item>
+    </style>
+</resources>

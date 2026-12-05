@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 与桌面客户端一致的 Nocturnal Marine & Violet Mist 深海烟熏暗色主题 -->
-    <style name="Theme.CFPilotMesh" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#060E1C</item>
-        <item name="android:statusBarColor">#0C1B33</item>
-        <item name="android:navigationBarColor">#060E1C</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:colorPrimary">#93A8FF</item>
-        <item name="android:colorPrimaryDark">#0C1B33</item>
-        <item name="android:colorAccent">#93A8FF</item>
-        <item name="android:textColorPrimary">#F3F7FF</item>
-        <item name="android:textColorSecondary">#A2B8D8</item>
-        <item name="android:textColorHint">#5B7399</item>
+    <!-- 浅色模式主题（随系统自动在 values 与 values-night 之间切换） -->
+    <style name="Theme.CFPilotMesh" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_bg</item>
+        <item name="android:statusBarColor">@color/status_bar_bg</item>
+        <item name="android:navigationBarColor">@color/nav_bar_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorPrimary">@color/accent</item>
+        <item name="android:colorPrimaryDark">@color/status_bar_bg</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_hint</item>
     </style>
 
     <!-- 卡片容器 -->
@@ -33,7 +33,7 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textColor">#F3F7FF</item>
+        <item name="android:textColor">@color/text_primary</item>
         <item name="android:paddingBottom">6dp</item>
     </style>
 
@@ -44,17 +44,17 @@
         <item name="android:textSize">12.5sp</item>
         <item name="android:paddingTop">10dp</item>
         <item name="android:paddingBottom">5dp</item>
-        <item name="android:textColor">#A2B8D8</item>
+        <item name="android:textColor">@color/text_secondary</item>
     </style>
 
-    <!-- 圆角深海输入框 -->
+    <!-- 圆角输入框 -->
     <style name="Field">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:minHeight">44dp</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:textColor">#F3F7FF</item>
-        <item name="android:textColorHint">#5B7399</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textColorHint">@color/text_hint</item>
         <item name="android:background">@drawable/bg_input</item>
         <item name="android:paddingStart">13dp</item>
         <item name="android:paddingEnd">13dp</item>
@@ -70,8 +70,8 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:minHeight">42dp</item>
         <item name="android:textSize">13.5sp</item>
-        <item name="android:textColor">#DCE7FA</item>
-        <item name="android:buttonTint">#93A8FF</item>
+        <item name="android:textColor">@color/text_check</item>
+        <item name="android:buttonTint">@color/accent</item>
         <item name="android:paddingStart">6dp</item>
     </style>
 </resources>
