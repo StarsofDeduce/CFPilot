@@ -3,26 +3,44 @@
 > [!NOTE]
 > **UI 美化分支声明 & 致谢原作者**
 >
-> 本仓库是基于原作者 [@xmwengxing](https://github.com/xmwengxing) 的开源项目 **[xmwengxing/CFPilot](https://github.com/xmwengxing/CFPilot)** 制作的 **桌面客户端 UI 美化分支**（当前已同步至上游 `v0.73.1`，继续遵循原项目 `AGPL-3.0-only` 协议）。
+> 本仓库是基于原作者 [@xmwengxing](https://github.com/xmwengxing) 的开源项目 **[xmwengxing/CFPilot](https://github.com/xmwengxing/CFPilot)** 制作的 **全端 UI 美化分支**（当前已同步至上游 `v0.73.1`，继续遵循原项目 `AGPL-3.0-only` 协议）。
 >
 > - **完整保留原功能**：全部代理内核、部署流程、真连接优选、盲中继 / 云监测台、异地组网（+mesh）及后端逻辑均原样来自上游仓库。
-> - **仅改动多端界面与窗口视觉细节**：
->   - **桌面端（Windows / macOS / Linux）与 Android 主端**：采用左侧导航轨 + 深海丝绒蓝/暮紫烟熏玻璃暗色主题 & 淡雾浅色主题 + 淡化边框磨砂胶囊按钮体系（`packages/ui/src/index.html`、`packages/ui/src/mesh-topology.ts`、`packages/desktop/webui/adapter.js`）；Android 主端同步深海冷启动页、状态栏配色与手机竖屏响应式精修（`packages/android`）；macOS 窗口补齐深海蓝冷启动底色防闪白（`packages/desktop/internal/shell/shell_darwin.go`）。
->   - **Android +mesh 异地组网独立端**：原生布局全面重构为同款深海烟熏卡片分组、圆角输入框、动态状态胶囊与月白/玫红启停按钮（`packages/android-mesh`）。
->   - **Cloudflare 云端 Web 管理控制台**：统一为同款深海烟熏玻璃暗色主题 & 淡雾浅色主题，支持桌面与移动端自适应（`packages/worker-core/src/ui/panel.html` 及对应构建产物）。
+> - **全端统一 Nocturnal Marine（深海烟熏暗色）& Soft Mist（淡雾浅蓝紫浅色）双主题**：
+>   - **桌面端（Windows / macOS / Linux）**：左侧导航轨 + 无框烟熏玻璃卡片 + 磨砂胶囊按钮体系（`packages/ui/src/index.html`、`packages/ui/src/mesh-topology.ts`、`packages/desktop/webui/adapter.js`）；macOS 窗口补齐跟随系统明暗的动态底色（`packages/desktop/internal/shell/shell_darwin.go`）。
+>   - **Android 主客户端**：原生冷启动页与状态栏支持 DayNight 明暗自适应，手机竖屏响应式导航与触控精修（`packages/android`、`packages/ui/src/index.html`）。
+>   - **Android +mesh 异地组网独立端**：原生布局重绘为卡片分组 + 圆角输入框 + 动态状态胶囊 + 启停主按钮，通过 `values` / `values-night` 完整支持深浅双主题（`packages/android-mesh`）。
+>   - **Cloudflare 云端 Web 管理控制台**：统一深海烟熏玻璃暗色 & 淡雾浅色主题，支持桌面与移动端自适应（`packages/worker-core/src/ui/panel.html` 及对应构建产物）。
 >   - 此前本分支的 Windows 无边框窗口去白边/防闪白修复已于上游 `v0.73.0` 被原作者采纳并完善，当前 `shell_windows.go` 已与上游主线完全对齐。
 > - 如需官方原版或反馈核心功能问题，请前往原仓库：[xmwengxing/CFPilot](https://github.com/xmwengxing/CFPilot)。
 >
 > <details>
-> <summary>查看新版桌面客户端界面预览（暗色 / 亮色）</summary>
+> <summary>查看全端界面预览（Windows / macOS / Android / Android +mesh / 云端 Web 面板 · 暗色 & 亮色）</summary>
 >
-> **暗色主题（深海烟熏玻璃）**
+> #### Windows 桌面客户端
+> | 暗色主题（深海烟熏玻璃） | 亮色主题（淡雾浅蓝紫） |
+> | :---: | :---: |
+> | ![Windows Dark](docs/images/ui-preview-dark.png) | ![Windows Light](docs/images/ui-preview-light.png) |
 >
-> ![CFPilot Dark UI](docs/images/ui-preview-dark.png)
+> #### macOS 桌面客户端（WKWebView）
+> | 暗色主题 | 亮色主题 |
+> | :---: | :---: |
+> | ![macOS Dark](docs/images/macos-preview-dark.png) | ![macOS Light](docs/images/macos-preview-light.png) |
 >
-> **亮色主题（淡雾浅蓝紫）**
+> #### Android 主客户端（冷启动页 + WebView）
+> | 暗色主题 | 亮色主题 |
+> | :---: | :---: |
+> | ![Android Dark](docs/images/android-preview-dark.png) | ![Android Light](docs/images/android-preview-light.png) |
 >
-> ![CFPilot Light UI](docs/images/ui-preview-light.png)
+> #### Android +mesh 异地组网独立端（DayNight 原生布局）
+> | 暗色主题 | 亮色主题 |
+> | :---: | :---: |
+> | ![Android Mesh Dark](docs/images/android-mesh-preview-dark.png) | ![Android Mesh Light](docs/images/android-mesh-preview-light.png) |
+>
+> #### Cloudflare 云端 Web 管理控制台
+> | 暗色主题 | 亮色主题 |
+> | :---: | :---: |
+> | ![Cloud Panel Dark](docs/images/panel-preview-dark.png) | ![Cloud Panel Light](docs/images/panel-preview-light.png) |
 >
 > </details>
 
