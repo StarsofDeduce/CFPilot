@@ -96,10 +96,30 @@ class MainActivity : Activity() {
             busy = false
             running = ok
             applyButtons()
-            statusText.text = when {
-                err != null -> "启动失败：$err"
-                ok -> "组网运行中"
-                else -> "已停止"
+            when {
+                err != null -> setStatus("启动失败：$err", StatusTone.ERROR)
+                ok -> setStatus("组网运行中", StatusTone.RUNNING)
+                else -> setStatus("已停止", StatusTone.IDLE)
+            }
+        }
+    }
+
+    private enum class StatusTone { IDLE, RUNNING, ERROR }
+
+    private fun setStatus(text: String, tone: StatusTone) {
+        statusText.text = text
+        when (tone) {
+            StatusTone.RUNNING -> {
+                statusText.setBackgroundResource(R.drawable.bg_status_running)
+                statusText.setTextColor(0xFF6EE7B7.toInt())
+            }
+            StatusTone.ERROR -> {
+                statusText.setBackgroundResource(R.drawable.bg_status_error)
+                statusText.setTextColor(0xFFFDA4AF.toInt())
+            }
+            StatusTone.IDLE -> {
+                statusText.setBackgroundResource(R.drawable.bg_status_idle)
+                statusText.setTextColor(0xFFA2B8D8.toInt())
             }
         }
     }
@@ -158,6 +178,13 @@ class MainActivity : Activity() {
             busy -> "处理中…"
             running -> "停止组网"
             else -> "启动组网"
+        }
+        if (running && !busy) {
+            btnToggle.setBackgroundResource(R.drawable.bg_btn_stop)
+            btnToggle.setTextColor(0xFFFDA4AF.toInt())
+        } else {
+            btnToggle.setBackgroundResource(R.drawable.bg_btn_primary)
+            btnToggle.setTextColor(0xFF091428.toInt())
         }
     }
 
@@ -284,20 +311,20 @@ class MainActivity : Activity() {
             } else {
                 startService(i)
             }
-            statusText.text = "正在启动…"
+            setStatus("正在启动…", StatusTone.IDLE)
             armTimeout()
         } catch (e: Exception) {
             clearTimeout()
             busy = false
             applyButtons()
-            statusText.text = "启动失败：${e.message}"
+            setStatus("启动失败：${e.message}", StatusTone.ERROR)
         }
     }
 
     private fun stopMesh() {
         busy = true
         applyButtons()
-        statusText.text = "正在停止…"
+        setStatus("正在停止…", StatusTone.IDLE)
         armTimeout()
         sendAction(MeshVpnService.ACTION_STOP)
     }
@@ -313,7 +340,11 @@ class MainActivity : Activity() {
             if (busy) {
                 busy = false
                 applyButtons()
-                statusText.text = if (running) "组网运行中" else "未启动（服务未响应，请重试）"
+                if (running) {
+                    setStatus("组网运行中", StatusTone.RUNNING)
+                } else {
+                    setStatus("未启动（服务未响应，请重试）", StatusTone.ERROR)
+                }
             }
         }
         timeoutRunnable = r
@@ -420,7 +451,7 @@ class MainActivity : Activity() {
                 clearTimeout()
                 busy = false
                 applyButtons()
-                statusText.text = "未授予 VPN 权限"
+                setStatus("未授予 VPN 权限", StatusTone.ERROR)
                 Toast.makeText(this, "VPN 权限未授予", Toast.LENGTH_SHORT).show()
             }
         }
