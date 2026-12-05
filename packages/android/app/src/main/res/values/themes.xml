@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      用 Material3 的基础主题，但**不跟随系统深色** ——
-      面板是自绘的深色界面，跟着系统变浅色会看不清。
+      用 Material3 的基础主题，并与新版深海丝绒蓝背景对齐 ——
+      启动瞬间与状态栏/导航栏保持深海暗色，消除冷启动纯黑/闪白割裂感。
     -->
     <style name="Theme.CFPilot" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">#060E1C</item>
+        <item name="android:statusBarColor">#060E1C</item>
+        <item name="android:navigationBarColor">#060E1C</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="colorPrimary">#93A8FF</item>
+        <item name="colorSecondary">#B4B8FF</item>
     </style>
 </resources>
