@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"sort"
 	"strconv"
 	"time"
 )
@@ -35,6 +36,10 @@ type punchRun struct {
 	retrying     bool
 	retryKind    string
 	result       string // direct / failed
+	// acked 标记本轮是否已经被「对端直连可达」的证据确认（对齐 MobiHop punch.rs
+	// `PeerPunch::acked`）：置位后同一轮的重复 Ack 不再重复升级，超时也不再把它
+	// 降级 —— 否则已经打通的直连会被随后的超时判定打回中继。每轮开始时清零。
+	acked bool
 }
 
 const (
@@ -56,6 +61,12 @@ const (
 
 	// probeBackTracked 上限：防止对端用随机 nonce 把去重表撑爆。
 	probeBackTracked = 256
+
+	// hardSymPredictRange 是步长定向预测的单侧外推点数（对齐 punch.rs `1..=32`）。
+	hardSymPredictRange = 32
+	// peerStepMax 是可信步长上限：超过它说明端口是随机分配的，差值没有统计意义
+	// （对齐 punch.rs `MAX_STUN_PORT_STEP`）。
+	peerStepMax = 16
 )
 
 // randUint64 生成 nonce。
@@ -199,19 +210,14 @@ func (m *meshLifecycle) localCandidates() []Candidate {
 			})
 		}
 	}
-	reflexive := nat.Reflexive
-	if reflexive == "" {
-		reflexive = nat.punchReflexive
-	}
-	if reflexive != "" {
-		if addr, err := ParsePublicAddr(reflexive); err == nil && addr.IP.To4() != nil {
-			v4 := addr.IP.To4()
-			add(Candidate{
-				Addr:     NewV4Addr([4]byte{v4[0], v4[1], v4[2], v4[3]}, uint16(addr.Port)),
-				Kind:     CandidateServerReflexive,
-				Priority: PriorityFor(CandidateServerReflexive, false),
-			})
-		}
+	// 反射候选按「共识映射优先」注入。
+	//
+	// 锥形 NAT 只有一条一致映射（nat.Reflexive），直接用它。
+	// 对称 NAT **每条观测的端口都不同**：只注入第一条（历史行为）等于把其他
+	// 观测丢掉，对端做端口预测时的基准就只剩一个样本。这里把同一公网 IP 下的
+	// 全部观测都注入（按端口去重），对端可据多样本估出更准的步长。
+	for _, r := range reflexiveCandidates(nat) {
+		add(r)
 	}
 	// Host 候选的端口必须是**监听端口**：NAT 保活与打洞都依赖同一个映射。
 	for _, raw := range localIPv6s() {
@@ -258,11 +264,23 @@ func (m *meshLifecycle) localCandidates() []Candidate {
 // 这些地址只在 TUN 内部有意义：直接向它们发 UDP 会被本机隧道吃掉，再从
 // 对端隧道口出来（源地址也是虚拟 IP）。于是「打洞成功」实际是把链路换成一条
 // 指向虚拟 IP 的假直连腿（真机：via=udp、中继侧看不到任何 Data、甚至无限封装）。
+// isVirtualMeshIP 报告地址是否属于本网状网络的虚拟 IP。
+//
+// 这些地址只在 TUN 内部有意义：直接向它们发 UDP 会被本机隧道吃掉，再从
+// 对端隧道口出来（源地址也是虚拟 IP）。于是「打洞成功」实际是把链路换成一条
+// 指向虚拟 IP 的假直连腿（真机：via=udp、中继侧看不到任何 Data、甚至无限封装）。
+//
+// 判据覆盖**整个虚拟网段**（本机 VirtualIP 所在 /24，见 invite.go 的 NextPeerIP
+// 与 TUN 固定 /24 的约束），而不仅是配置里列出的地址：邀请入网的对端不在
+// `cfg.Peers` 里，只比对配置表会让它们的虚拟 IP 漏进候选与探针。
+//
+// 上游对照 MobiHop `punch_runtime.rs` 的虚拟网卡地址排除（按真实接口名判断）。
 func (m *meshLifecycle) isVirtualMeshIP(ip net.IP) bool {
 	if ip == nil {
 		return false
 	}
-	if own := net.ParseIP(m.cfg.VirtualIP); own != nil && own.Equal(ip) {
+	own := net.ParseIP(m.cfg.VirtualIP)
+	if own != nil && own.Equal(ip) {
 		return true
 	}
 	for _, p := range m.cfg.Peers {
@@ -270,7 +288,12 @@ func (m *meshLifecycle) isVirtualMeshIP(ip net.IP) bool {
 			return true
 		}
 	}
-	return false
+	// 同一 /24 内的其他地址同样是隧道内部地址。
+	v4own, v4 := own.To4(), ip.To4()
+	if v4own == nil || v4 == nil {
+		return false
+	}
+	return v4own[0] == v4[0] && v4own[1] == v4[1] && v4own[2] == v4[2]
 }
 
 // isSymmetricNat 报告 IPv4 侧是否判成对称映射（只有这时才启用硬对称扫描）。
@@ -280,22 +303,88 @@ func (m *meshLifecycle) isSymmetricNat() bool {
 	return m.nat.Type == "NAT4"
 }
 
-// hardSymTargets 生成硬对称洗牌扫描的目标（跨度 2048、步长 1021 的置换）。
+// reflexiveCandidates 从 STUN 判定结果生成 IPv4 反射候选。
+//
+// 锥形：一行一致映射（nat.Reflexive）。对称：同一公网 IP 下的多条观测
+// （nat.punchReflexive 只是其中一条，不能代表整体）。
+//
+// 上游对照 MobiHop `punch_runtime.rs` 的 APDM 映射注入：对称 NAT 下把观测到的
+// 公网 IPv4 映射全部加入候选，而不是只留 +1..+8 这类固定小偏移的「假喷洒」。
+func reflexiveCandidates(nat NatAssessment) []Candidate {
+	seen := make(map[string]bool, 8)
+	out := make([]Candidate, 0, 8)
+	push := func(raw string) {
+		if raw == "" || seen[raw] {
+			return
+		}
+		addr, err := ParsePublicAddr(raw)
+		if err != nil || addr.Port == 0 {
+			return
+		}
+		v4 := addr.IP.To4()
+		if v4 == nil {
+			return // IPv4 判定轮只产 IPv4 反射候；IPv6 走 Reflexive6
+		}
+		seen[raw] = true
+		out = append(out, Candidate{
+			Addr:     NewV4Addr([4]byte{v4[0], v4[1], v4[2], v4[3]}, uint16(addr.Port)),
+			Kind:     CandidateServerReflexive,
+			Priority: PriorityFor(CandidateServerReflexive, false),
+		})
+	}
+	if nat.Reflexive != "" {
+		push(nat.Reflexive)
+	}
+	if nat.punchReflexive != "" {
+		push(nat.punchReflexive)
+	}
+	for _, o := range nat.Observations {
+		push(o.Address)
+	}
+	return out
+}
+
+// hardSymTargets 生成对称 NAT 下的端口扫描目标。
 //
 // 只对**对端的公网 IP**（反射候选）换端口扫：对端在对称 NAT 后时，
 // 它对每个目的端口都会重新分配映射，扫不中端口就永远打不通。
+//
+// 优先按**步长定向预测**（对齐 MobiHop punch.rs `probe_targets` 中
+// `± step * 1..=32` 的补点逻辑）：对端如果按固定步长递增/递减分配端口，
+// 从已观测端口按 step 向两侧外推就能直接落在它的下一批映射上，比盲目宽扫
+// 的命中率高一个数量级。上游把这批预测点**排在反射候选之后、宽扫之前**，
+// 因为它们是唯一确定性的目标。
+//
+// 步长来自本端观测到的对端候选端口差（见 observedPeerPortStep）：CFPilot 的
+// Gossip 不传对端 NAT 画像，拿不到上游签名描述符里的 `peer_port_steps`，
+// 因此只用本地证据推导；推导不出步长时退回宽幅洗牌扫描。
+//
+// 宽幅扫描以对端通告端口为**中心**向两侧展开（[p-1024, p+1024)），
+// 而不是从固定 1024 起向上扫：对端端口距基准越远，向上单向扫的平均命中
+// 步数越大。居中后最坏情况减半，且两侧都可能命中。
+//
+// 同一公网 IP 只扫一次：对称 NAT 下多条观测常来自同一 IP、只有端口不同，
+// 按观测逐条 IP 展开会把同一批端口重复发 N 遍，把扫描配额浪费在重复包上。
 func (m *meshLifecycle) hardSymTargets(peer NodeID, cands []Candidate, count int) []*net.UDPAddr {
 	if count <= 0 {
 		return nil
 	}
 	ips := make([]net.IP, 0, 2)
+	seenIP := make(map[string]struct{}, 3)
 	for _, c := range cands {
 		if c.Kind != CandidateServerReflexive {
 			continue
 		}
-		if a := candidateUDP(c); isIPv4PublicCandidate(a) {
-			ips = append(ips, a.IP)
+		a := candidateUDP(c)
+		if !isIPv4PublicCandidate(a) {
+			continue
 		}
+		key := a.IP.To4().String()
+		if _, dup := seenIP[key]; dup {
+			continue
+		}
+		seenIP[key] = struct{}{}
+		ips = append(ips, a.IP)
 	}
 	if len(ips) == 0 {
 		return nil
@@ -308,14 +397,113 @@ func (m *meshLifecycle) hardSymTargets(peer NodeID, cands []Candidate, count int
 	m.hardSymCursor[peer] = base + uint32(count)
 	m.punchMu.Unlock()
 
-	out := make([]*net.UDPAddr, 0, count*len(ips))
+	// 以对端候选端口为中心展开：中心的取值优先用本端观测到的对端端口，
+	// 拿不到时（对端未通告反射候选）退回固定基准 hardSymPortBase。
+	center := hardSymPortBase
+	for _, c := range cands {
+		if a := candidateUDP(c); a != nil && a.Port > 0 && isIPv4PublicCandidate(a) {
+			center = int(a.Port)
+			break
+		}
+	}
+	// 1. 步长定向预测：按观测到的端口步长向两侧外推（对齐 punch.rs `probe_targets`）。
+	//    这批点是确定性目标，必须先于宽扫发出，否则配额先被随机端口吃掉。
+	step, anchor, hasStep := observedPeerPortStep(cands)
+	predicted := make([]*net.UDPAddr, 0, hardSymPredictRange*2*len(ips))
+	seenPredicted := make(map[string]struct{}, hardSymPredictRange*2)
+	if hasStep {
+		for mult := 1; mult <= hardSymPredictRange; mult++ {
+			delta := step * mult
+			for _, port := range []int{anchor + delta, anchor - delta} {
+				if port < 1 || port > 65535 {
+					continue
+				}
+				key := strconv.Itoa(port)
+				if _, dup := seenPredicted[key]; dup {
+					continue
+				}
+				seenPredicted[key] = struct{}{}
+				for _, ip := range ips {
+					predicted = append(predicted, &net.UDPAddr{IP: ip, Port: port})
+				}
+			}
+		}
+		// 切到 IP 外层：同一轮里先把这个 IP 的全部预测点发完再换下一个 IP，
+		// 与宽扫的「端口外层、IP 内层」互补，避免两端总在同一时刻打同一侧。
+	}
+	lo := center - hardSymSpan/2
+	out := make([]*net.UDPAddr, 0, len(predicted)+count*len(ips))
+	out = append(out, predicted...)
 	for i := 0; i < count; i++ {
-		port := hardSymPortBase + int(((base+uint32(i))*hardSymStep)%hardSymSpan)
+		// 置换保证一轮内不重复；再映射进 [lo, lo+span) 命中 1..65535。
+		offset := int(((base + uint32(i)) * hardSymStep) % hardSymSpan)
+		port := lo + offset
+		if port < 1 {
+			port += hardSymSpan
+		}
+		if port > 65535 {
+			continue
+		}
+		// 与定向预测重叠的端口跳过：同一批目标里重复发包只会浪费扫描配额，
+		// 对称 NAT 下每个重复包还会再消耗一次外部端口映射。
+		if _, dup := seenPredicted[strconv.Itoa(port)]; dup {
+			continue
+		}
 		for _, ip := range ips {
 			out = append(out, &net.UDPAddr{IP: ip, Port: port})
 		}
 	}
 	return out
+}
+
+// observedPeerPortStep 从对端公告的反射候选推导端口步长。
+//
+// 对照 MobiHop punch.rs `observed_port_step`：只取**同一公网 IP** 上相邻端口
+// 的正差值，取中位数作为步长（随机分配型 NAT 的差值没有统计意义，因此钳到
+// `peerStepMax` 以内，超出就当「无步长」）。
+//
+// 上游用对端**签名描述符**里的 `peer_port_steps` 作为权威值；CFPilot 的 Gossip
+// 不传对端 NAT 画像，这里只能退一步用对端候选自身呈现的端口差 —— 对端候选来自
+// 它自己的 STUN 观测，同样是「同一公网 IP 上一串相邻端口」，语义一致。
+//
+// 返回 (step, anchor, ok)：anchor 是这批端口的最大值（递增型从它往上推）。
+func observedPeerPortStep(cands []Candidate) (int, int, bool) {
+	byIP := make(map[string][]int, 2)
+	for _, c := range cands {
+		if c.Kind != CandidateServerReflexive {
+			continue
+		}
+		a := candidateUDP(c)
+		if !isIPv4PublicCandidate(a) {
+			continue
+		}
+		byIP[a.IP.To4().String()] = append(byIP[a.IP.To4().String()], a.Port)
+	}
+	bestStep, bestAnchor, found := 0, 0, false
+	for _, ports := range byIP {
+		if len(ports) < 2 {
+			continue
+		}
+		sort.Ints(ports)
+		diffs := make([]int, 0, len(ports)-1)
+		for i := 1; i < len(ports); i++ {
+			if d := ports[i] - ports[i-1]; d > 0 {
+				diffs = append(diffs, d)
+			}
+		}
+		if len(diffs) == 0 {
+			continue
+		}
+		step := medianInt(diffs)
+		// 步长 0 / 超过上限：端口不是按固定步长分配的，预测无意义。
+		if step < 1 || step > peerStepMax {
+			continue
+		}
+		if !found || step < bestStep {
+			bestStep, bestAnchor, found = step, ports[len(ports)-1], true
+		}
+	}
+	return bestStep, bestAnchor, found
 }
 
 func isIPv4PublicCandidate(addr *net.UDPAddr) bool {
@@ -324,6 +512,46 @@ func isIPv4PublicCandidate(addr *net.UDPAddr) bool {
 	}
 	v4 := addr.IP.To4()
 	return v4 != nil && !(v4[0] == 100 && v4[1]&0xc0 == 64)
+}
+
+// shouldSprayHardSym 决定本轮是否向对端公网 IP 做宽幅端口扫描。
+//
+// 对照 MobiHop `punch_runtime.rs` 的 `should_spray_hard_sym`：宽幅扫描只在
+// **本端对称 + 对端锥形**时有意义 —— 锥形对端对所有目的端口复用同一条映射，
+// 本端换一个源端口就等于换一个外网端口，扫得越宽越容易撞上对端的固定映射。
+//
+// 对端也是对称时，两端端口都会随目的翻新，单轮宽扫几乎不可能同时命中；
+// 上游为此改走多 socket 生日悖论（Phase B）。这里仍保留小批量扫描作为
+// 兜底（Go 子集暂无 socket 池），但**不把配额浪费在必然落空的宽扫上**。
+//
+// 对端 NAT 画像 CFPilot 尚未经 Gossip 传递（见 gossip.go），因此用本轮
+// 可观测证据推断：对端通告了 ≥2 条同 IP 不同端口的反射候选 ⇒ 对端对称。
+func shouldSprayHardSym(selfSym bool, peerCands []Candidate) bool {
+	if !selfSym {
+		// 锥形本端：目的端口固定，换源端口没有意义，宽扫纯属浪费配额。
+		return false
+	}
+	ports := make(map[string]map[int]struct{}, 2)
+	for _, c := range peerCands {
+		if c.Kind != CandidateServerReflexive {
+			continue
+		}
+		a := candidateUDP(c)
+		if !isIPv4PublicCandidate(a) {
+			continue
+		}
+		key := a.IP.To4().String()
+		if ports[key] == nil {
+			ports[key] = make(map[int]struct{}, 4)
+		}
+		ports[key][a.Port] = struct{}{}
+	}
+	for _, set := range ports {
+		if len(set) > 1 {
+			return false // 对端也是对称：单轮宽扫命中率过低
+		}
+	}
+	return true
 }
 
 // shouldProbeBack 保证同一 (peer, nonce) 只回发一次 probe-back，防止互探回环。
@@ -482,7 +710,9 @@ func (m *meshLifecycle) punchLoop(ctx context.Context, peer NodeID, run *punchRu
 		}
 		if time.Now().After(deadline) {
 			m.punchMu.Lock()
-			if run.result != "direct" {
+			// 已确认直连的对端不因超时降级（对齐 punch.rs `on_timeout` 里的
+			// `if !entry.acked`）：它已经通了，再打一个 failed 只会误导状态展示。
+			if run.result != "direct" && !run.acked {
 				run.result = "failed"
 			}
 			m.punchMu.Unlock()
@@ -570,6 +800,23 @@ func (m *meshLifecycle) punchState(peer NodeID) (string, string) {
 	}
 }
 
+// markPunchAcked 报告本轮是否是**第一次**收到直连证据。
+//
+// 对照 MobiHop punch.rs `on_punch_ack`：确认标记一旦置位，同一轮的后续 Ack
+// 直接丢弃。返回 false 时调用方必须原样返回，不做任何升级动作。
+func (m *meshLifecycle) markPunchAcked(peer NodeID) bool {
+	m.punchMu.Lock()
+	defer m.punchMu.Unlock()
+	// 会话记录可能尚未建立（Ack 先于本地 beginProbe 到达），这里惰性创建：
+	// 上游的 `entry` 同样在收到任何打洞信令时就会 or_insert 出来。
+	run := m.ensurePunchRunLocked(peer)
+	if run.acked {
+		return false
+	}
+	run.acked = true
+	return true
+}
+
 func (m *meshLifecycle) punchNonceMatches(peer NodeID, nonce uint64, includeProbe bool) bool {
 	m.punchMu.Lock()
 	defer m.punchMu.Unlock()
@@ -655,6 +902,19 @@ func (m *meshLifecycle) handlePunch(peer NodeID, parsed *Frame, remote *net.UDPA
 			return
 		}
 		m.beginProbe(peer, reply.Candidates, reply.Nonce)
+		// 收到对方合法 PunchReply 之后才允许开多 socket 池（见 startBirthdayPunch）：
+		// 这是「对端已同意本轮打洞」的证据，避免被单帧请求诱导占用大量临时端口。
+		m.punchMu.Lock()
+		run := m.ensurePunchRunLocked(peer)
+		probeNonce := run.probeNonce
+		m.punchMu.Unlock()
+		if probeNonce == reply.Nonce {
+			if frame, e := m.encodePunchFrame(peer, &PunchMessage{PunchProbe: &PunchProbe{
+				From: m.cfg.NodeID, Nonce: reply.Nonce,
+			}}); e == nil {
+				m.startBirthdayPunch(peer, reply.Candidates, reply.Nonce, frame)
+			}
+		}
 	case msg.PunchProbe != nil:
 		probe := msg.PunchProbe
 		// ⚠️ 经中继转发来的帧源地址是**中继**，不是对端。把它当直连证据会把
@@ -682,6 +942,11 @@ func (m *meshLifecycle) handlePunch(peer NodeID, parsed *Frame, remote *net.UDPA
 		if ack.From != peer || !isDirectPunchSource(hub, remote) || m.isVirtualMeshIP(remote.IP) || !m.punchNonceMatches(peer, ack.Nonce, true) {
 			return
 		}
+		// 同一轮的重复 Ack 只认第一条（对齐 punch.rs `if entry.nonce != *nonce || entry.acked`）：
+		// 双向探测会让双方各自回多条 Ack，重复升级会反复锁档位、刷日志。
+		if !m.markPunchAcked(peer) {
+			return
+		}
 		if m.cfg.Verbose {
 			log.Printf("[mesh] 收到 PunchAck：%x 直连可达 %s", peer[:4], remote)
 		}
@@ -695,6 +960,50 @@ func isRelayedPunchSignal(hub *UdpHub, remote *net.UDPAddr) bool {
 
 func isDirectPunchSource(hub *UdpHub, remote *net.UDPAddr) bool {
 	return hub != nil && remote != nil && !hub.isRelayAddr(remote)
+}
+
+// upgradeFromProbe 用「探针 Pong 的真实来源地址」作为直连证据升级链路。
+//
+// 与 PunchProbe 路径的区别：打洞要先把候选交换出去、再靠端口预测命中，
+// 对双层 NAT / 对称 NAT 经常打不通；而探针是**周期性单向发包**，只要对端能回
+// Pong，就说明这个源地址到本机双向可达 —— 这在已知道路地址（同一 LAN、
+// EasyTier、公网直连）时立刻可用，不该被困在打洞失败里白白多走一趟中继。
+//
+// 判据与 PunchProbe 路径保持一致（见 punch_runtime.go OnFrame 的 MsgHolePunch 分支）：
+//   - 源地址必须是真实对端，不是中继回显；
+//   - 不能是虚拟组网地址（会被 TUN 送回自己的隧道口，制造假直连）。
+//
+// 只记 Pong 不发新包：重复调用安全，直连已生效时由 upgradeToDirect 自行短路。
+func (m *meshLifecycle) upgradeFromProbe(peer NodeID, remote *net.UDPAddr) {
+	if remote == nil || m.probes == nil || m.hub == nil {
+		return
+	}
+	if !isDirectPunchSource(m.hub, remote) || m.isVirtualMeshIP(remote.IP) {
+		return
+	}
+	m.mu.Lock()
+	cur := m.links[peer]
+	alreadyDirect := cur != nil && !cur.IsRelayed()
+	m.mu.Unlock()
+	if alreadyDirect {
+		return
+	}
+	m.upgradeToDirect(peer, remote)
+	// ⚠️ 换链路之后必须重启该 peer 的接收循环（与中继切换同一约束，见
+	// lifecycle_mesh.go 的 WSS 分支）：旧循环绑在原来的链路上，新链路上的
+	// 握手帧 / 数据帧没人读，症状是 via 显示直连但 handshakeOK 一直是 0。
+	m.mu.Lock()
+	recvCtx := m.runCtx
+	m.mu.Unlock()
+	if recvCtx != nil {
+		m.syncRecvLoops(recvCtx)
+	}
+	// 换链路会让进行中的握手作废，需要在新链路上重发 Init。
+	if _, ok := m.fsm.Session(peer); !ok {
+		if pub := m.peerStaticKey(peer); len(pub) == 32 {
+			_ = m.fsm.StartOutbound(peer, pub)
+		}
+	}
 }
 
 // beginProbe 向对端候选喷洒 PunchProbe（窗口 3s、间隔 100ms）。
@@ -740,6 +1049,14 @@ func (m *meshLifecycle) beginProbe(peer NodeID, cands []Candidate, nonce uint64)
 		return
 	}
 	deadline := time.Now().Add(punchProbeWindow)
+	// 打不通时最需要知道的就是「到底往哪些地址发过包」：候选数量对不上、
+	// 反射地址缺失、地址族被过滤，都只在这条日志里看得出来。
+	if m.cfg.Verbose {
+		log.Printf("[mesh] 打洞探测目标 peer=%x 数量=%d: %v", peer[:4], len(targets), targets)
+	}
+	// 宽幅端口扫描只在本端对称、对端锥形时启用（见 shouldSprayHardSym）：
+	// 双方都对称时单轮命中率过低，配额应留给多 socket 打洞而不是重复包。
+	spray := shouldSprayHardSym(hardSym, usable)
 	kind := punchKindForCandidates(usable)
 	if hardSym && hasIPv4Reflexive(usable) {
 		kind = "port-predict"
@@ -751,6 +1068,9 @@ func (m *meshLifecycle) beginProbe(peer NodeID, cands []Candidate, nonce uint64)
 		return
 	}
 	run.probeNonce, run.probeUntil, run.probeKind = nonce, deadline, kind
+	// 新一轮开始：清掉上一轮的确认标记（对齐 punch.rs 在 on_punch_request /
+	// 发起新一轮时把 `acked` 复位），否则本轮永远不会再接受新的直连证据。
+	run.acked = false
 	m.punchMu.Unlock()
 	m.wg.Add(1)
 	go func() {
@@ -761,7 +1081,7 @@ func (m *meshLifecycle) beginProbe(peer NodeID, cands []Candidate, nonce uint64)
 			for _, addr := range targets {
 				_ = hub.SendProbeTo(ctx, addr, frame)
 			}
-			if hardSym {
+			if spray {
 				for _, addr := range m.hardSymTargets(peer, usable, hardSymBatch) {
 					_ = hub.SendProbeTo(ctx, addr, frame)
 				}

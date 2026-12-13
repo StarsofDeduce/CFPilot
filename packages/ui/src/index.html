@@ -13,6 +13,8 @@
   <link
     rel="icon"
     type="image/svg+xml"
+    data-normal="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235b8dff'/%3E%3Cstop offset='1' stop-color='%239b74ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='%230b172c'/%3E%3Cpath d='M8 21.5L15.5 9.5L24 14.5L17 17.5L14.5 23L8 21.5Z' fill='url(%23g)'/%3E%3Cpath d='M15.5 9.5L17 17.5L24 14.5Z' fill='%23c4b5fd'/%3E%3C/svg%3E"
+    data-mesh="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='gm' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23818cf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='%230c243a'/%3E%3Cpath d='M8 21.5L15.5 9.5L24 14.5L17 17.5L14.5 23L8 21.5Z' fill='url(%23gm)'/%3E%3Ccircle cx='10' cy='10' r='2.4' fill='%23a5f3fc'/%3E%3Ccircle cx='22' cy='22' r='2.4' fill='%23c4b5fd'/%3E%3C/svg%3E"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235b8dff'/%3E%3Cstop offset='1' stop-color='%239b74ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='%230b172c'/%3E%3Cpath d='M8 21.5L15.5 9.5L24 14.5L17 17.5L14.5 23L8 21.5Z' fill='url(%23g)'/%3E%3Cpath d='M15.5 9.5L17 17.5L24 14.5Z' fill='%23c4b5fd'/%3E%3C/svg%3E"
   />
 
@@ -76,6 +78,20 @@
       --radius-md: 14px;
       --radius-lg: 20px;
       --radius-pill: 999px;
+      --radius-full: 999px;
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+      --text-xs: 11px;
+      --text-sm: 12px;
+      --text-base: 13px;
+      --text-md: 15px;
+      --text-lg: 17px;
+      --surface-subtle: var(--bg-surface-2);
       --shadow: inset 0 1px 0 rgba(226, 238, 255, 0.11), inset 0 0 0 1px rgba(196, 218, 255, 0.045), 0 18px 44px -22px rgba(2, 7, 20, 0.65);
       --shadow-modal: inset 0 1px 0 rgba(226, 238, 255, 0.14), 0 28px 72px -18px rgba(2, 6, 18, 0.80);
 
@@ -2245,6 +2261,79 @@
       .mesh-status-actions .btn { flex: 1 1 auto; }
       .mesh-side-card { padding: 15px; }
     }
+
+    /* --------------------------------------------------------------
+       v0.82.0 线性图标、候选来源多选胶囊、折叠块与来源对比卡片
+       -------------------------------------------------------------- */
+    .icon {
+      width: 15px; height: 15px; flex: 0 0 auto;
+      fill: none; stroke: currentColor; stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round;
+      vertical-align: -2.5px;
+    }
+    .icon use { pointer-events: none; }
+    .icon-inline { width: 13px; height: 13px; color: var(--text-muted); vertical-align: -2px; }
+
+    .source-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .source-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 14px; border-radius: var(--radius-pill);
+      border: 1px solid var(--border); background: var(--bg-btn);
+      color: var(--text-secondary); font-size: 12.5px; font-weight: 500;
+      cursor: pointer; font-family: inherit; line-height: 1.4;
+      box-shadow: var(--rim-btn);
+      transition: background-color 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease), box-shadow 160ms var(--ease);
+    }
+    .source-chip:hover { background: var(--bg-btn-hover); border-color: var(--border-strong); color: var(--text-main); }
+    .source-chip[aria-pressed="true"] {
+      background: var(--primary-tint);
+      border-color: var(--border-focus);
+      color: var(--text-main);
+      box-shadow: 0 0 0 1px rgba(180, 166, 255, 0.16), var(--rim-top);
+    }
+    body.light .source-chip { background: rgba(255, 255, 255, 0.82); box-shadow: none; }
+    body.light .source-chip:hover { background: #ffffff; }
+    body.light .source-chip[aria-pressed="true"] {
+      background: rgba(79, 110, 242, 0.10);
+      border-color: rgba(79, 110, 242, 0.45);
+      color: #2d4fd6;
+      box-shadow: none;
+    }
+    .source-chip .chip-count { font-variant-numeric: tabular-nums; opacity: 0.85; font-size: 11.5px; }
+    .source-chip.link { border-style: dashed; }
+
+    .source-chips-detail {
+      margin-top: 8px; font-size: 12px;
+      color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 12px;
+    }
+    .source-chips-detail b { color: var(--text-secondary); font-weight: 500; }
+
+    .collapsible-head {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: none; border: 0; padding: 2px 0; cursor: pointer;
+      color: var(--text-secondary); font: inherit; font-size: 12.5px; font-weight: 500;
+      transition: color 140ms var(--ease);
+    }
+    .collapsible-head:hover { color: var(--text-main); }
+    .collapsible-head .caret {
+      display: inline-block; font-size: 10px;
+      transition: transform 160ms var(--ease);
+    }
+    .collapsible-head[aria-expanded="true"] .caret { transform: rotate(90deg); }
+    .collapsible-body { margin-top: 10px; }
+
+    .source-compare {
+      display: flex; flex-wrap: wrap; gap: 14px;
+      margin: 10px 0 12px;
+      padding: 12px 14px; border-radius: var(--radius-md);
+      background: var(--bg-surface-2); border: 1px solid var(--border);
+    }
+    .source-compare-item { min-width: 150px; flex: 1 1 0; }
+    .source-compare-item .label { font-size: 11.5px; color: var(--text-muted); }
+    .source-compare-item .value { font-size: 17px; font-weight: 600; color: var(--text-main); font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .source-compare-item .sub { font-size: 11.5px; color: var(--text-secondary); margin-top: 2px; }
+    .source-compare-foot { flex-basis: 100%; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
     @media (prefers-reduced-motion: reduce) {
       .topo-empty-ring span,
       .rt-marquee.scroll > span,
@@ -2328,6 +2417,40 @@
   </script>
 </head>
 <body>
+  <!-- 线性图标 sprite：供动态渲染提示与组件引用 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9"/><path d="m16 7 3 3"/><path d="m13.5 9.5 2 2"/></symbol>
+      <symbol id="icon-deploy" viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+      <symbol id="icon-mesh" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="7" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="m8.2 7.2 7.3-.2M7.3 8.2l3.2 7.3M16.8 9.2l-3.3 6.3"/></symbol>
+      <symbol id="icon-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L9.8 22 19 10h-6.5L13 2Z"/></symbol>
+      <symbol id="icon-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.8 2.7 15.2 0 18M12 3c-2.7 2.8-2.7 15.2 0 18"/></symbol>
+      <symbol id="icon-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15Z"/><path d="M5 18.5A1.5 1.5 0 0 1 6.5 17H19v4H6.5A1.5 1.5 0 0 1 5 19.5Z"/></symbol>
+      <symbol id="icon-doc" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h5M10 17h5"/></symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 1 1 8.5 4a7 7 0 0 0 11.5 11.5Z"/></symbol>
+      <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="icon-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></symbol>
+      <symbol id="icon-list" viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9.5 11h5M9.5 15h5"/></symbol>
+      <symbol id="icon-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.6"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12"/></symbol>
+      <symbol id="icon-chart" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="m7 15 4-5 3 3 5-7"/></symbol>
+      <symbol id="icon-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 1 0-5.7-5.7L12 6.6"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 1 0 5.7 5.7L12 17.4"/></symbol>
+      <symbol id="icon-return" viewBox="0 0 24 24"><path d="m9 14-5-5 5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+      <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+      <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
+      <symbol id="icon-history" viewBox="0 0 24 24"><path d="M4 5v5h5"/><path d="M4.5 10a8 8 0 1 1-.5 5"/><path d="M12 8v4l3 2"/></symbol>
+      <symbol id="icon-flask" viewBox="0 0 24 24"><path d="M10 3h4M10 3v6l-5.5 9A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7.5 15h9"/></symbol>
+      <symbol id="icon-update" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/></symbol>
+      <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.4"/></symbol>
+      <symbol id="icon-question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5A2.5 2.5 0 1 1 12 12v1.5"/><path d="M12 17h.01"/></symbol>
+      <symbol id="icon-terminal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3M12.5 15H17"/></symbol>
+      <symbol id="icon-antenna" viewBox="0 0 24 24"><path d="M12 21v-8"/><path d="m7 21 5-8 5 8"/><circle cx="12" cy="10" r="1.6"/><path d="M8.8 6.8a4.5 4.5 0 0 1 6.4 0M6.2 4.2a8 8 0 0 1 11.6 0"/></symbol>
+      <symbol id="icon-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21V3Z"/><path d="M9 8h6M9 12h6"/></symbol>
+      <symbol id="icon-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 5-6"/></symbol>
+      <symbol id="icon-warning" viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4L12 4Z"/><path d="M12 10v4M12 17.5h.01"/></symbol>
+      <symbol id="icon-stop" viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8l5-5Z"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+      <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+    </defs>
+  </svg>
   <div class="app">
     <aside class="sidebar">
       <div class="sidebar-brand">
@@ -2836,6 +2959,17 @@
               </p>
             </div>
 
+            <div class="field">
+              <label>内核版本</label>
+              <select id="deployKernelVersion">
+                <option value="">最新（自动选版）</option>
+              </select>
+              <p class="tip" id="deployKernelHint">
+                更新内核后出现异常时，选回上一版再点「开始部署」即可退回该版内核。
+                选定具体版本后不会自动跟随最新版。
+              </p>
+            </div>
+
             <details class="fold">
               <summary>高级选项（项目名 / 路径 / 强制覆盖）— 一般无需调整</summary>
               <div class="fold-body">
@@ -3306,32 +3440,40 @@
                 </div>
               </div>
             </div>
-            <!-- 候选来源单独一行：与上面两个输入框同宽，表格高度才对得齐 -->
-            <div class="grid" style="margin-top:12px">
-              <div class="field">
-                <label title="默认：入口优选按网段权重采样 Cloudflare 候选；反代优选使用内置 Proxy IP 源。&#10;自定义列表：直接用你导入的 IP 或域名，跳过网段采样。">候选来源</label>
-                <select id="optSourceMode">
-                  <option value="default">默认（入口＝网段采样 / 反代＝内置 Proxy IP 源）</option>
-                  <option value="custom">自定义列表</option>
-                </select>
+            <div class="field" style="margin-top:12px">
+              <label>候选来源<span class="muted" style="margin-left:8px;font-weight:400">可多选，勾中的来源合并去重后一起测</span></label>
+              <div class="source-chips" id="sourceChips">
+                <button type="button" class="source-chip" id="chipSample" data-source="sample" aria-pressed="true"
+                  title="按网段权重在 Cloudflare 网段里取址，覆盖面广；质量不受控。">网段采样</button>
+                <button type="button" class="source-chip" id="chipSourceList" data-source="list" aria-pressed="false"
+                  title="第三方真连接筛过的清单，命中率比网段采样高；可以同时选多份。">数据源清单 <span class="chip-count" id="chipSourceListCount"></span></button>
+                <button type="button" class="source-chip" id="chipCustom" data-source="custom" aria-pressed="false"
+                  title="手填、选择文件或从链接导入的地址。">自定义列表 <span class="chip-count" id="chipCustomCount"></span></button>
               </div>
+              <div class="source-chips-detail" id="sourceChipsDetail"></div>
             </div>
             <p class="tip" id="srcModeParamsHint" hidden style="margin-top:8px">
-              自定义列表已启用：候选用导入的地址，<b>候选采样数 / 地址族</b>不参与本次优选（已置灰）；机房国家、测速与保留条数等仍照常生效。
+              本次不追加网段采样：<b>候选采样数 / 地址族</b> 不参与本次优选（已置灰）；机房国家、测速与保留条数等仍照常生效。
             </p>
-            <div id="customSourceBox" hidden style="margin-top:12px">
-              <div class="field">
-                <label title="每行一个：IP、IP:Port、域名、域名:Port、带 #备注 都行；CSV 整行粘贴也可以（会自动找地址那一列）。">IP / 域名列表</label>
-                <textarea id="optCandidateText" rows="6" placeholder="1.2.3.4&#10;5.6.7.8:443&#10;cdn.example.com:443#优选域名&#10;（也可以整行粘贴 CSV）"></textarea>
+
+            <div style="margin-top:8px">
+              <button type="button" class="collapsible-head" id="customSourceToggle" aria-expanded="false">
+                <span class="caret">▶</span>自定义列表的地址
+              </button>
+              <div class="collapsible-body" id="customSourceBox" hidden>
+                <div class="field">
+                  <label title="每行一个：IP、IP:Port、域名、域名:Port、带 #备注 都行；CSV 整行粘贴也可以（会自动找地址那一列）。">IP / 域名列表</label>
+                  <textarea id="optCandidateText" rows="6" placeholder="1.2.3.4&#10;5.6.7.8:443&#10;cdn.example.com:443#优选域名&#10;（也可以整行粘贴 CSV）"></textarea>
+                </div>
+                <div class="btn-row">
+                  <button class="btn btn-ghost" id="btnImportFile">选择文件…</button>
+                  <button class="btn btn-ghost" id="btnImportUrl">从链接导入…</button>
+                  <button class="btn btn-ghost" id="btnLoadSourceList"
+                    title="把所选来源的清单原文填进上面的输入框（可直接编辑），并勾上「自定义列表」来源。">加载数据源清单</button>
+                  <input type="file" id="fileImportInput" accept=".csv,.txt,text/plain,text/csv" hidden />
+                </div>
+                <p class="hint" id="candidateHint">粘贴或导入后这里会显示识别结果。</p>
               </div>
-              <div class="btn-row">
-                <button class="btn btn-ghost" id="btnImportFile">选择文件…</button>
-                <button class="btn btn-ghost" id="btnImportUrl">从链接导入…</button>
-                <button class="btn btn-ghost" id="btnLoadSourceList"
-                  title="从数据源清单里勾选多个来源，合并成候选 IP 或域名。">加载数据源清单</button>
-                <input type="file" id="fileImportInput" accept=".csv,.txt,text/plain,text/csv" hidden />
-              </div>
-              <p class="hint" id="candidateHint">粘贴或导入后这里会显示识别结果。</p>
             </div>
           </div>
 
@@ -3535,6 +3677,8 @@
 
             <div class="btn-row" style="margin-top:16px">
               <button class="btn btn-primary" id="btnScan">开始优选</button>
+              <button class="btn btn-danger" id="btnStopScan" hidden
+                title="中断正在进行的探针；本轮结果不保存，也不会当作成功返回">停止优选</button>
               <button class="btn btn-ghost" id="btnSaveTask" title="把当前优选参数存成定时任务，到点自动跑，结果进「定时优选任务」页的本地优选 IP 池。">保存为定时任务</button>
               <button class="btn btn-ghost" id="btnEnvCheck">检测网络环境</button>
             </div>
@@ -3772,6 +3916,8 @@
               <div style="height:8px;border-radius:999px;background:var(--border);overflow:hidden"><i id="scanProgressBar" style="display:block;height:100%;width:0%;border-radius:999px;background:var(--accent);transition:width .25s ease"></i></div>
               <p class="tip" id="scanProgressStage" style="margin:5px 0 0"></p>
             </div>
+            <div class="source-compare" id="sourceCompare" hidden></div>
+
             <div class="btn-row" style="margin-top: 10px">
               <p class="tip" id="scanProgressText" style="margin:0 2px 0 0"></p>
               <!--
@@ -3791,7 +3937,7 @@
             <!-- 回填进度 / 结果反馈 -->
             <p class="tip" id="pushHint" style="margin-top: 8px"></p>
             <table id="scanTable" hidden>
-              <thead><tr><th>#</th><th>地址</th><th>机房</th><th>TLS握手(ms)</th><th>TCP(ms)</th><th>下行(MB/s)</th><th>质量检测</th></tr></thead>
+              <thead><tr><th>#</th><th>地址</th><th>来源</th><th>机房</th><th>TLS握手(ms)</th><th>TCP(ms)</th><th>下行(MB/s)</th><th>质量检测</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -4250,8 +4396,10 @@
       <div class="modal-foot">
         <span class="tip" id="sourceListCount" style="margin:0">已选 0 个来源</span>
         <span>
+          <button class="btn btn-ghost" id="btnSourceListManage" type="button"
+            title="到「数据源」页增删来源、看本地池与同步记录。">管理数据源</button>
           <button class="btn btn-ghost" id="btnSourceListCancel" type="button">取消</button>
-          <button class="btn btn-primary" id="btnSourceListApply" type="button">加载所选来源</button>
+          <button class="btn btn-primary" id="btnSourceListApply" type="button">加入候选来源</button>
         </span>
       </div>
     </div>

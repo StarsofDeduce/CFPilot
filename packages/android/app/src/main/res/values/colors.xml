@@ -13,4 +13,6 @@
     <color name="splash_accent">#4F6EF2</color>
     <color name="splash_error">#DC2626</color>
     <color name="splash_warn">#B45309</color>
+    <!-- 自适应图标底板色（上游 v0.82.0 品牌图标） -->
+    <color name="ic_launcher_background">#142D43</color>
 </resources>

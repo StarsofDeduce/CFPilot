@@ -644,6 +644,10 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       const el = document.getElementById(id) as HTMLInputElement | null
       if (el) el.value = ''
     }
+    // 内核版本：回到「最新」。切账号时保留上一个账号选过的旧版本，
+    // 等于悄悄把新账号也钉在一个过期内核上。
+    const kernelSel = document.getElementById('deployKernelVersion') as HTMLSelectElement | null
+    if (kernelSel) kernelSel.value = ''
     // 数据面部署形态：回到默认（Pages），并允许「检查部署状态」按新账号的清单回填。
     dataPlaneTouched = false
     const planeRadio = document.querySelector(
@@ -655,6 +659,65 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
     }
   }
 
+
+  /* ------------------------------------------------------------------ */
+  /* 部署页：内核版本下拉框（回滚 / 钉版本）                              */
+  /* ------------------------------------------------------------------ */
+
+  /** 内核版本列表是否已拉取过（避免每次展开都打接口）。 */
+  let kernelOptionsLoaded = false
+
+  /**
+   * 填充「内核版本」下拉框。
+   *
+   * 默认项 value 为空串 = 不指定版本（后端按「通道 → 包 Release → 内置」自动选版）。
+   * 可选版本来自后端只读接口；查不到就只留默认项 —— 绝不能因此挡住部署。
+   *
+   * 浏览器 / 容器外壳没有这个方法（feature-detect），同样只留默认项。
+   */
+  async function loadKernelOptions(force = false): Promise<void> {
+    if (kernelOptionsLoaded && !force) return
+    const sel = $sel('deployKernelVersion')
+    const listFn = window.cfpilot.listKernelVersions
+    if (typeof listFn !== 'function') {
+      kernelOptionsLoaded = true
+      return
+    }
+    const previous = sel.value
+    let versions: string[] = []
+    let current = ''
+    try {
+      const r = await listFn.call(window.cfpilot)
+      versions = Array.isArray(r?.versions) ? r.versions : []
+      current = r?.current ?? ''
+    } catch {
+      // 查询失败（离线 / 镜像都不通）只少一批可选项，不影响部署
+      versions = []
+    }
+    sel.innerHTML = ''
+    const latest = document.createElement('option')
+    latest.value = ''
+    latest.textContent = '最新（自动选版）'
+    sel.appendChild(latest)
+    for (const v of versions) {
+      // 后端返回的标签形如 k202612070814（内核）或 0.73.1（包 Release）
+      const opt = document.createElement('option')
+      opt.value = v
+      opt.textContent = v === current ? `${v}（本程序内置）` : v
+      sel.appendChild(opt)
+    }
+    // 保留用户原来的选择；那一版已经不在列表里也照留（后端仍会照认）
+    if (previous) {
+      if (!Array.from(sel.options).some((o) => o.value === previous)) {
+        const keep = document.createElement('option')
+        keep.value = previous
+        keep.textContent = previous
+        sel.appendChild(keep)
+      }
+      sel.value = previous
+    }
+    kernelOptionsLoaded = true
+  }
   /** 绑定账户管理相关事件 */
   /**
    * 运行状态卡片
@@ -855,6 +918,12 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       // 窗口 / 标签页标题：+mesh 版按用户要求显示「CFPilot +mesh」，
       // 普通版跟随横幅（Linux 原生标题栏与浏览器标签读的就是 document.title）。
       document.title = meshBuild ? 'CFPilot +mesh' : 'CFPilot 部署与网络维护'
+      // 标识与 favicon 跟着变体走：+mesh 版换成青底板 + 对等节点那一套，
+      // 否则用户从任务栏 / 标签页上看不出自己开的是哪个版本。
+      document.documentElement.dataset.variant = meshBuild ? 'mesh' : 'normal'
+      const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+      const faviconHref = meshBuild ? favicon?.dataset.mesh : favicon?.dataset.normal
+      if (favicon && faviconHref) favicon.href = faviconHref
       // 凭据与日志的真实路径。
       //
       // ⚠️ 不能写死：桌面版在用户目录，安卓版在应用私有目录 ——
@@ -1074,7 +1143,7 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
     if (!box) return
     const icon = document.createElement('span')
     icon.className = 'ico'
-    icon.textContent = kind === 'ok' ? '✅' : kind === 'warn' ? '⚠️' : '⛔'
+    icon.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#icon-' + (kind === 'ok' ? 'check-circle' : kind === 'warn' ? 'warning' : 'stop') + '"></use></svg>'
     // ⚠️ 类名不能叫 body —— 全局 .body 是应用布局的 flex 列，会把提示文字拆成一行一个
     const body = document.createElement('span')
     body.className = 'msg'
@@ -1432,6 +1501,19 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
   }
 
   /**
+   * 「停止优选」按钮只在扫描期间出现。
+   *
+   * 从点击开始到收到 scan-result 都算扫描中 —— 后端在拉清单阶段也能被取消，
+   * 否则勾了几份慢清单时，用户在「取回清单」这一步没有出口。
+   */
+  function setScanRunningUI(running: boolean): void {
+    const stop = document.getElementById('btnStopScan') as HTMLButtonElement | null
+    if (!stop) return
+    stop.hidden = !running
+    if (running) stop.disabled = false
+  }
+
+  /**
    * 统一计算「开始部署」按钮的文案 / 可用性 / 提示。
    *
    * 输入只有两个：当前操作模式（readMode）与是否已检查部署状态（deployChecked）。
@@ -1640,6 +1722,12 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
         log('已使用本次填写的新面板密码')
       }
 
+      // 内核版本：留空 = 自动选版；选了具体版本就不再自动选版（回滚语义）
+      const kernelVersion = $sel('deployKernelVersion').value.trim()
+      if (kernelVersion) {
+        log('使用指定内核版本：' + kernelVersion)
+      }
+
       try {
         const result = await window.cfpilot.runDeploy(
           {
@@ -1659,6 +1747,8 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
             dataHost: hostValue,
             // 本次部署要设的面板密码（留空 = 随机 / 沿用清单）
             panelPassword: deployPw,
+            // 指定内核版本（留空 = 自动选版）；浏览器 / 容器外壳后端会忽略它
+            kernelVersion,
           },
           kvId
         )
@@ -2232,7 +2322,112 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
 
   /** 入口优选结果表的当前排序（null = 默认：按下行速度降序；跳过测速时按 TLS 升序）。 */
   let scanSort: { key: ScanSortKey; dir: 1 | -1 } | null = null
-  type ScanSortKey = 'ip' | 'colo' | 'tls' | 'tcp' | 'speed'
+  type ScanSortKey = 'ip' | 'source' | 'colo' | 'tls' | 'tcp' | 'speed'
+
+  /** 来源选择的本地记忆键：只在「清单确实更快」时写入，避免每次都替用户做决定。 */
+  const SOURCE_PICK_KEY = 'cfpilot.scanSources.v1'
+
+  interface StoredSourcePick {
+    sample: boolean
+    list: string[]
+    listNames: string[]
+    custom: boolean
+  }
+
+  function loadStoredSourcePick(): StoredSourcePick | null {
+    try {
+      const raw = window.localStorage.getItem(SOURCE_PICK_KEY)
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as Partial<StoredSourcePick> | null
+      if (!parsed) return null
+      return {
+        sample: parsed.sample !== false,
+        list: Array.isArray(parsed.list) ? parsed.list.filter((v): v is string => typeof v === 'string') : [],
+        listNames: Array.isArray(parsed.listNames)
+          ? parsed.listNames.filter((v): v is string => typeof v === 'string')
+          : [],
+        custom: parsed.custom === true,
+      }
+    } catch {
+      return null
+    }
+  }
+
+  function saveStoredSourcePick(pick: SourcePick): void {
+    try {
+      const data: StoredSourcePick = {
+        sample: pick.sample,
+        list: pick.list,
+        listNames: sourceListNames,
+        custom: pick.custom,
+      }
+      window.localStorage.setItem(SOURCE_PICK_KEY, JSON.stringify(data))
+    } catch {
+      /* 隐私模式下写不了：不影响本次优选 */
+    }
+  }
+
+  /**
+   * 来源对比面板。
+   *
+   * 只并列本次各来源的实测数字，不写评价句。三种形态：
+   *   · 本次只用了网段采样 → 给一个「用数据源清单再跑一次」的入口（一次性）
+   *   · 本次两种来源都跑了 → 两组均速并排，同机同参数，差别由数字自己说明
+   *   · 本次没测速 → 只并列通过数，不比速度
+   */
+  function renderSourceCompare(payload: { sourceSummaries?: ScanSourceSummary[]; skippedSpeed?: boolean }): void {
+    const box = document.getElementById('sourceCompare')
+    if (!box) return
+    const sums = (payload.sourceSummaries || []).filter((s) => s.count > 0)
+    if (sums.length === 0) {
+      box.hidden = true
+      box.innerHTML = ''
+      return
+    }
+    box.hidden = false
+    const speedOn = !payload.skippedSpeed
+    const items = sums.map((s) => {
+      const avg = speedOn ? s.avgSpeedMBps.toFixed(1) + ' MB/s' : s.passed + ' 个通过'
+      const sub = speedOn
+        ? '最快 ' + s.maxSpeedMBps.toFixed(1) + ' MB/s · 候选 ' + s.count + ' 个'
+        : '候选 ' + s.count + ' 个'
+      return (
+        '<div class="source-compare-item">' +
+        '<div class="label">' + escapeHtml(s.label) + '</div>' +
+        '<div class="value">' + avg + '</div>' +
+        '<div class="sub">' + escapeHtml(sub) + '</div>' +
+        '</div>'
+      )
+    })
+
+    // 只有网段采样一组、且没试过清单：留一个再跑一次的入口，不弹窗、不打断
+    const onlySample = sums.length === 1 && sums[0].label === '网段采样'
+    let foot = ''
+    if (onlySample) {
+      foot =
+        '<div class="source-compare-foot">' +
+        '<button class="btn btn-ghost" id="btnCompareWithList" type="button" ' +
+        'title="用同一套域名、路径、测速参数，追加一份数据源清单再跑一遍，两组结果并排对比。">' +
+        '用数据源清单再跑一次</button>' +
+        '<span class="tip" style="margin:0">本次 ' + sums[0].passed + ' 个通过，均速 ' +
+        (speedOn ? sums[0].avgSpeedMBps.toFixed(1) + ' MB/s' : '未测') + '</span>' +
+        '</div>'
+    } else if (sums.length > 1) {
+      // 两组数字来自同一次优选、同一套测速参数：写明口径，免得被当成两次不同条件下的结果
+      foot = '<div class="source-compare-foot"><span class="tip" style="margin:0">同一次优选内测得</span></div>'
+    }
+    box.innerHTML = items.join('') + foot
+
+    const btn = document.getElementById('btnCompareWithList')
+    if (btn) {
+      btn.addEventListener('click', () => {
+        // 先在弹窗里挑一份清单，选完立刻按当前表单参数再跑一次
+        pendingRerunAfterPick = true
+        if (openSourcePickerForCompare) openSourcePickerForCompare()
+        else log('请点「数据源清单」胶囊选择来源', 'warn')
+      })
+    }
+  }
 
   function renderScanResult(payload: {
     entries: Array<{
@@ -2245,10 +2440,14 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       speed: number
       tcpMs?: number
       peakSpeed?: number
+      /** 该候选的来源标签（网段采样 / 自定义列表 / 清单名）；旧记录没有 */
+      source?: string
     }>
     copyable: string
     sessionId?: string
     skippedSpeed?: boolean
+    /** 按来源分组的候选数与实测均速 */
+    sourceSummaries?: ScanSourceSummary[]
     /** 解析后的地址族（auto 已解析成 v4 或 both） */
     family?: string
     /** IPv6 环境预检结论；未涉及 v6 时为 null */
@@ -2276,6 +2475,8 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
     const effectiveSort = scanSort ?? { key: (payload.skippedSpeed ? 'tls' : 'speed') as ScanSortKey, dir: (payload.skippedSpeed ? 1 : -1) as 1 | -1 }
     const scanComparators: Record<ScanSortKey, (a: typeof payload.entries[number], b: typeof payload.entries[number]) => number> = {
       ip: (a, b) => a.ip.localeCompare(b.ip, undefined, { numeric: true }) || a.port - b.port,
+      // 按来源排序：同一来源的地址聚在一起，便于整体看某一份清单的表现
+      source: (a, b) => (a.source || '').localeCompare(b.source || '') || b.speed - a.speed,
       colo: (a, b) => (a.colo || '').localeCompare(b.colo || '') || b.speed - a.speed,
       tls: (a, b) => a.tlsMs - b.tlsMs,
       tcp: (a, b) => (a.tcpMs ?? a.latency) - (b.tcpMs ?? b.latency),
@@ -2318,13 +2519,16 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       // 旧记录没有 TCP 耗时，退回显示 101 延迟并说明。
       const hasTcp = typeof e.tcpMs === 'number' && e.tcpMs > 0
       const tcpText = hasTcp ? String(e.tcpMs) : String(e.latency)
-      const cells = [String(i + 1), e.ip + ':' + e.port, colo, tls, tcpText, speed]
+      // 来源列：这条候选来自网段采样，还是某份第三方清单。
+      // 两者并排出现在同一张表里，哪种来源更容易跑出好 IP 由用户自己读出来。
+      const sourceLabel = typeof e.source === 'string' && e.source ? e.source : '—'
+      const cells = [String(i + 1), e.ip + ':' + e.port, sourceLabel, colo, tls, tcpText, speed]
       for (const c of cells) {
         const td = document.createElement('td')
         td.textContent = c
         tr.appendChild(td)
       }
-      const tcpCell = tr.querySelectorAll('td')[4]
+      const tcpCell = tr.querySelectorAll('td')[5]
       if (tcpCell) {
         tcpCell.title = hasTcp
           ? `TCP 建连 ${e.tcpMs} ms · 101 握手 ${e.latency} ms`
@@ -2349,7 +2553,7 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       const reportRow = document.createElement('tr')
       reportRow.hidden = true
       const reportDetail = document.createElement('td')
-      reportDetail.colSpan = 7
+      reportDetail.colSpan = 8
       reportDetail.style.whiteSpace = 'normal'
       reportRow.appendChild(reportDetail)
       tbody.appendChild(reportRow)
@@ -2382,9 +2586,26 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       })
     })
     table.hidden = payload.entries.length === 0
-    // 表头也标明速度列是否有效
-    const speedHead = table.querySelectorAll('th')[5]
+    // 表头也标明速度列是否有效（「来源」插在第 3 列，速度是第 7 列）
+    const speedHead = table.querySelectorAll('th')[6]
     if (speedHead) speedHead.textContent = payload.skippedSpeed ? '下行(已跳过)' : '下行(MB/s)'
+
+    // 按来源分组的实测对比（勾了清单才会出现第二组）
+    renderSourceCompare(payload)
+    // 清单这组确实更快时记住这次选择，下次进页面直接沿用；
+    // 没跑出来时什么都不记，下一次仍从网段采样开始。
+    if (!payload.skippedSpeed) {
+      const sums = payload.sourceSummaries || []
+      const sampleGroup = sums.find((s) => s.label === '网段采样')
+      const listGroups = sums.filter((s) => s.label !== '网段采样' && s.label !== '自定义列表')
+      const bestList = listGroups.reduce<ScanSourceSummary | null>(
+        (best, s) => (best === null || s.avgSpeedMBps > best.avgSpeedMBps ? s : best),
+        null
+      )
+      if (bestList && sampleGroup && bestList.avgSpeedMBps > sampleGroup.avgSpeedMBps) {
+        saveStoredSourcePick(readSourcePick())
+      }
+    }
 
     //
     // 回填改为结果出来后手动触发，所以这里要把可复制格式保存下来，
@@ -2499,6 +2720,7 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
           scanProgressState.stageText = `${stage} · 总进度 ${scanProgressPct}%`
           scanProgressState.text = st.text || stage
           syncScanProgressUI()
+          setScanRunningUI(true)
           if (!uiBusy) setBusy(true)
           const outEl = document.getElementById('scanOut')
           if (outEl && (!outEl.textContent || outEl.textContent.includes('暂无结果'))) {
@@ -2559,6 +2781,28 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
     // 按钮行只放阶段数字进度，进度条不再挤在这里。
     scanProgressState.text = match ? `${stage} ${match[1]}/${match[2]}` : stage
     syncScanProgressUI()
+  }
+
+  /** 本轮是否已经显示过「已停止」，避免取消结果与扫描响应各提示一次 */
+  let scanCancelShown = false
+
+  /**
+   * 取消后的界面收尾：停在「已停止」，不显示成完成或失败。
+   *
+   * 后端取消时不会保存结果、也不会把半截候选当成功返回，
+   * 这里同步说清楚，用户不必去历史里找这一轮。
+   */
+  function showScanCanceled(): void {
+    scanCancelShown = true
+    scanProgressActive = false
+    scanProgressState.visible = true
+    scanProgressState.stageText = '已停止'
+    scanProgressState.text = '已停止'
+    syncScanProgressUI()
+    setScanRunningUI(false)
+    const out = document.getElementById('scanOut')
+    if (out) out.textContent = '已停止本次优选，结果未保存'
+    if (uiBusy) setBusy(false)
   }
 
   function finishScanProgress(ok: boolean): void {
@@ -3915,7 +4159,19 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       const probePath = probeInput.startsWith('/') ? probeInput : ''
       const speedUrl = probeInput && !probeInput.startsWith('/') ? probeInput : ''
 
+      const pick = readSourcePick()
+      if (!pick.sample && pick.list.length === 0 && !pick.custom) {
+        log('至少勾选一种候选来源', 'warn')
+        return
+      }
+      if (pick.custom && !candidateText().trim()) {
+        log('勾选了「自定义列表」，但地址列表是空的', 'warn')
+        return
+      }
+
       setBusy(true)
+      setScanRunningUI(true)
+      scanCancelShown = false
       // 开启门控：Go 版是异步扫描，之后几分钟的 SSE 日志都算这一次优选。
       scanProgressActive = true
       scanProgressPct = 0
@@ -3929,8 +4185,13 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
           probePath,
           probeTransport: (($('optProbeTransport') as unknown as HTMLSelectElement | null)?.value as 'ws' | 'xhttp' | 'both' | undefined) || 'ws',
           xhttpPath: ($('optXhttpPath') as unknown as HTMLInputElement | null)?.value.trim() || '/xhttp',
-          // 自定义候选：选「自定义列表」时跳过网段采样，直接用导入的 IP
-          candidates: sourceMode === 'custom' ? candidateText() : '',
+          // 候选来源：三项可同时生效，后端合并去重后统一测。
+          //   candidates    —— 自定义列表原文（没勾就不传）
+          //   mergedSources —— 选中的数据源清单，后端按 ID 拉取
+          //   sampleSources —— 即使给了 candidates 也追加网段采样
+          candidates: pick.custom ? candidateText() : '',
+          mergedSources: pick.list,
+          sampleSources: pick.sample,
           // 测速档位：two=短测粗筛+精确测速，one=仅精确测速，off=关
           skipSpeed: (($('optSpeedMode') as unknown as HTMLSelectElement | null)?.value ?? 'two') === 'off',
           sample: Number($('optSample').value) || 6556,
@@ -3958,6 +4219,12 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
           //   2. 用户不必理解令牌机制，看到结果再决定要不要回填
           noCallback: true,
         })
+        // 用户在这之前点了「停止」：拉清单阶段就被取消时没有 scan-result，
+        // 界面在这里收尾；扫描已开始时由 onScanResult 负责，不重复提示。
+        if (result.canceled) {
+          if (!scanCancelShown) showScanCanceled()
+          return
+        }
         // 同上：Go 版异步执行，`started` 阶段的响应里没有 ok 字段
         if (result.started) {
           updateScanProgress('扫描任务已启动')
@@ -3972,9 +4239,26 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
          $('scanOut').textContent = '优选异常'
       } finally {
         setBusy(false)
+        setScanRunningUI(false)
       }
     })
 
+    // 停止优选：先确认再取消。取消会中断探针，且本轮结果不保存 ——
+    // 确认句把后果写出来，不靠用户猜。
+    document.getElementById('btnStopScan')?.addEventListener('click', async () => {
+      if (!window.confirm('停止本次优选？已测出的结果不会保存。')) return
+      const stop = document.getElementById('btnStopScan') as HTMLButtonElement | null
+      if (stop) stop.disabled = true
+      $('scanOut').textContent = '正在停止…'
+      try {
+        const res = await window.cfpilot.cancelScan()
+        log('已请求停止优选：' + (res.note || '等待后端处理'), 'warn')
+      } catch (err) {
+        if (stop) stop.disabled = false
+        $('scanOut').textContent = '正在优选，请稍候…'
+        log('停止请求失败：' + (err instanceof Error ? err.message : String(err)), 'err')
+      }
+    })
 
     document.getElementById('btnCopyResult')!.addEventListener('click', () => {
       const text = $('scanOut').textContent ?? ''
@@ -5133,8 +5417,33 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
 
   /** 当前选中的优选方向 */
   let scanTab: 'entry' | 'relay' | 'mesh' | 'task' = 'entry'
-  /** 候选来源：默认（网段采样 / 内置清单）或自定义列表 */
-  let sourceMode: 'default' | 'custom' = 'default'
+  /** 已勾选的数据源清单 ID（来源胶囊的第二路来源，可与网段采样同时生效） */
+  let sourceListIds: string[] = []
+  /** 已勾选的数据源清单名称（只用于胶囊与会话摘要展示） */
+  let sourceListNames: string[] = []
+  /** 已勾选清单各有多少个地址（勾选后预取得到，未取回时为空） */
+  let sourceListCounts: Record<string, number> = {}
+  /** 预取请求序号：连续改选时只认最后一次的结果 */
+  let sourcePreviewSeq = 0
+  /** 自定义列表文本框里的候选数（后端识别结果，用于胶囊计数） */
+  let customCandidateCount = 0
+  /** 对比面板里点了「用数据源清单再跑一次」：挑完来源后自动重跑 */
+  let pendingRerunAfterPick = false
+  /** 候选来源弹窗的打开入口（由 bindCandidateSource 注入，供对比面板调用） */
+  let openSourcePickerForCompare: (() => void) | null = null
+  /** 上一轮优选的来源对比数据（「用清单再跑一次」与两侧对比用） */
+  interface ScanCompareState {
+    /** 上一轮的来源分组统计 */
+    summaries: ScanSourceSummary[]
+    /** 上一轮勾了哪些来源 */
+    sample: boolean
+    list: string[]
+    custom: boolean
+    /** 上一轮的业务参数快照：再跑一次要沿用同一套参数，否则两组数字不可比 */
+    params: Record<string, unknown>
+    at: number
+  }
+  let lastScanCompare: ScanCompareState | null = null
   /** 反代体检「全通可取」的 IP（回填按钮用） */
   let relayPicked: string[] = []
 
@@ -7194,7 +7503,7 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
     if (!el) return
     if (meshPeers.length === 0) { el.textContent = '暂无对端'; return }
     el.innerHTML = meshPeers.map((p, i) =>
-      `<div style="padding:4px 0;border-bottom:1px solid var(--border)">` +
+      `<div style="padding:var(--space-1) 0;border-bottom:1px solid var(--border)">` +
       `<code>${escapeHtml(p.nodeId)}</code> ${escapeHtml(p.name || '')} ${escapeHtml(p.addr)} ${escapeHtml(p.virtualIp)} ` +
       `<a href="#" data-peer-del="${i}" style="color:var(--err)">删除</a></div>`
     ).join('')
@@ -7262,6 +7571,123 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
     })
   }
 
+  /** 候选来源选择：三个来源可同时勾选，勾中的合并去重后一起测。 */
+  interface SourcePick {
+    /** 网段采样（按权重在 CF 网段取址） */
+    sample: boolean
+    /** 已勾选的数据源清单 ID（顺序即用户勾选顺序） */
+    list: string[]
+    /** 自定义列表（手填 / 导入 / 从链接导入） */
+    custom: boolean
+  }
+
+  function readSourcePick(): SourcePick {
+    const pressed = (id: string): boolean =>
+      document.getElementById(id)?.getAttribute('aria-pressed') === 'true'
+    return { sample: pressed('chipSample'), list: sourceListIds, custom: pressed('chipCustom') }
+  }
+
+  /** 展开 / 收起「自定义列表的地址」输入区（结构不变，只切换显隐）。 */
+  function setCustomExpanded(open: boolean): void {
+    const box = document.getElementById('customSourceBox')
+    const toggle = document.getElementById('customSourceToggle')
+    if (box) box.hidden = !open
+    if (toggle) toggle.setAttribute('aria-expanded', String(open))
+  }
+
+  /** 胶囊上的计数与底部明细：让「勾了什么、会产生多少候选」一眼可见。 */
+  function renderSourceChipState(): void {
+    const count = document.getElementById('chipSourceListCount')
+    if (count) count.textContent = sourceListIds.length > 0 ? '×' + sourceListIds.length : ''
+    const customCount = document.getElementById('chipCustomCount')
+    if (customCount) customCount.textContent = customCandidateCount > 0 ? String(customCandidateCount) : ''
+  }
+
+  /**
+   * 候选来源明细行：勾了哪些来源、各自的规模。
+   *
+   * 只陈述事实（个数与名称），不评价哪种更好 —— 好坏由结果表的实测数字说明。
+   */
+  async function refreshSourceChipsDetail(): Promise<void> {
+    const el = document.getElementById('sourceChipsDetail')
+    if (!el) return
+    const pick = readSourcePick()
+    const parts: string[] = []
+    if (pick.sample) {
+      const sample = (document.getElementById('optSample') as HTMLInputElement | null)?.value || ''
+      parts.push('<span>网段采样 <b>' + escapeHtml(sample) + '</b> 个</span>')
+    }
+    if (pick.list.length > 0) {
+      // 勾选后立刻预取个数：开始优选之前就能看到规模，不用等结果出来才发现清单很大。
+      const known = pick.list.filter((id) => typeof sourceListCounts[id] === 'number')
+      const total = known.reduce((sum, id) => sum + (sourceListCounts[id] || 0), 0)
+      const suffix =
+        known.length === pick.list.length
+          ? ' · ' + total + ' 个'
+          : known.length > 0
+            ? ' · 已取回 ' + total + ' 个'
+            : '（数量待取回）'
+      parts.push('<span>清单 <b>' + escapeHtml(sourceListNames.join('、')) + '</b>' + suffix + '</span>')
+    }
+    if (pick.custom) {
+      parts.push('<span>自定义 <b>' + customCandidateCount + '</b> 个</span>')
+    }
+    if (parts.length === 0) {
+      el.innerHTML = '<span>至少勾选一种来源，否则没有候选可测</span>'
+      return
+    }
+    el.innerHTML = parts.join('')
+  }
+
+  /**
+   * 预取清单规模：勾选清单后立刻取回并计数。
+   *
+   * 只取个数，原文不回传界面；真正参与优选的地址仍由后端在开始优选时重新拉取。
+   * 来源较多或网络慢时这步可能花几秒，期间明细行显示「数量待取回」。
+   */
+  async function previewSourceLists(): Promise<void> {
+    const ids = sourceListIds.slice()
+    const seq = ++sourcePreviewSeq
+    if (ids.length === 0) {
+      sourceListCounts = {}
+      void refreshSourceChipsDetail()
+      return
+    }
+    log('正在取回 ' + ids.length + ' 份清单并计数…', 'info')
+    try {
+      const res = await window.cfpilot.previewSources(ids)
+      if (seq !== sourcePreviewSeq) return
+      const rows = Array.isArray(res.sources) ? res.sources : []
+      const counts: Record<string, number> = {}
+      const names: string[] = []
+      for (const row of rows) {
+        if (row.name) names.push(row.name)
+        if (row.error) {
+          log('清单「' + row.name + '」取回失败：' + row.error, 'warn')
+        } else {
+          counts[row.id] = row.count
+          log('清单「' + row.name + '」：' + row.count + ' 个地址', 'info')
+        }
+      }
+      sourceListCounts = counts
+      if (names.length === sourceListIds.length) sourceListNames = names
+      if (res.ok) {
+        log(
+          '清单 ' + ids.length + ' 份，共 ' + (res.total ?? 0) + ' 个地址（去重后 ' + (res.unique ?? 0) + ' 个）',
+          'ok'
+        )
+        log('开始优选时会重新拉取清单，以当时的内容为准', 'info')
+      } else {
+        log('清单没有取到地址：' + (res.error || '来源可能已失效'), 'warn')
+      }
+      renderSourceChipState()
+    } catch (err) {
+      if (seq !== sourcePreviewSeq) return
+      log('取回清单失败：' + (err instanceof Error ? err.message : String(err)), 'warn')
+    }
+    void refreshSourceChipsDetail()
+  }
+
   /** 读当前候选文本框的内容 */
   function candidateText(): string {
     const el = document.getElementById('optCandidateText') as HTMLTextAreaElement | null
@@ -7279,11 +7705,17 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
     const raw = candidateText().trim()
     if (!raw) {
       hint.textContent = '粘贴或导入后这里会显示识别结果。'
+      customCandidateCount = 0
+      renderSourceChipState()
+      void refreshSourceChipsDetail()
       return
     }
     try {
       // 通用解析器同时接受 IP 与域名；反代链路那个只数 IPv4 的接口不再用于预览
       const res = await window.cfpilot.parseScanCandidates(raw)
+      customCandidateCount = res.count
+      renderSourceChipState()
+      void refreshSourceChipsDetail()
       if (res.over) {
         hint.textContent =
           '已识别 ' + res.count + ' 个候选（IP 或域名），超过上限 ' + (res.limit || 0) + ' 个 —— 请分批'
@@ -7296,29 +7728,63 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
   }
 
   function bindCandidateSource(): void {
-    const modeSel = document.getElementById('optSourceMode') as HTMLSelectElement | null
     const box = document.getElementById('customSourceBox')
+    const toggle = document.getElementById('customSourceToggle') as HTMLButtonElement | null
     const text = document.getElementById('optCandidateText') as HTMLTextAreaElement | null
 
     const syncBox = (): void => {
-      sourceMode = modeSel && modeSel.value === 'custom' ? 'custom' : 'default'
-      if (box) box.hidden = sourceMode !== 'custom'
-      const custom = sourceMode === 'custom'
-      // 采样预算类参数只在「默认（网段采样）」下被消费：后端 scan_routes.go
-      // 仅在 len(candidates)==0 时调用 sampleCandidates，自定义列表时静默忽略。
-      // 置灰比让用户填了却没反应更诚实；用 .disabled 属性，切回默认可恢复。
+      const pick = readSourcePick()
+      // 采样预算类参数只在真的追加了网段采样时被消费：后端在
+      // 「没给候选」或「要求合并采样」时才调用 sampleCandidates。
+      // 置灰比让用户填了却没反应更诚实；用 .disabled 属性，勾回来可恢复。
       ;['optSample', 'optFamily'].forEach((id) => {
         const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null
         if (!el) return
-        el.disabled = custom
-        el.closest('.field')?.classList.toggle('is-disabled', custom)
+        el.disabled = !pick.sample
+        el.closest('.field')?.classList.toggle('is-disabled', !pick.sample)
       })
       const hint = document.getElementById('srcModeParamsHint')
-      if (hint) hint.hidden = !custom
+      if (hint) hint.hidden = pick.sample
       const expHint = document.getElementById('expModeHint')
-      if (expHint) expHint.hidden = !custom
+      if (expHint) expHint.hidden = pick.sample
+      // 勾了自定义列表但输入框还收着：自动展开，不然用户看不到自己勾了什么
+      if (pick.custom && box && box.hidden) setCustomExpanded(true)
+      void refreshSourceChipsDetail()
     }
-    modeSel?.addEventListener('change', syncBox)
+    toggle?.addEventListener('click', () => setCustomExpanded(box?.hidden !== false))
+    ;['chipSample', 'chipSourceList', 'chipCustom'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('click', (ev) => {
+        const chip = ev.currentTarget as HTMLElement
+        const next = chip.getAttribute('aria-pressed') !== 'true'
+        chip.setAttribute('aria-pressed', String(next))
+        // 「数据源清单」胶囊点开时进弹窗挑来源；取消勾选时清空已有选择
+        if (id === 'chipSourceList') {
+          if (next) openSourceListModal()
+          else {
+            sourceListIds = []
+            sourceListNames = []
+            sourceListCounts = {}
+            // 作废在途的预取结果，免得取消勾选后又被写回来
+            sourcePreviewSeq++
+          }
+        }
+        renderSourceChipState()
+        syncBox()
+      })
+    })
+    // 上次这组清单确实跑得更快时恢复当时的勾选；没有记录就保持默认（只有网段采样）
+    const stored = loadStoredSourcePick()
+    if (stored && stored.list.length > 0) {
+      sourceListIds = stored.list
+      sourceListNames = stored.listNames
+      document.getElementById('chipSourceList')?.setAttribute('aria-pressed', 'true')
+      document.getElementById('chipSample')?.setAttribute('aria-pressed', String(stored.sample))
+      document.getElementById('chipCustom')?.setAttribute('aria-pressed', String(stored.custom))
+      log('沿用上次的候选来源：' + stored.listNames.join('、'), 'ok')
+      // 一启动就取回这批清单的数量：用户不必先跑一轮才知道规模。
+      void previewSourceLists()
+    }
+    renderSourceChipState()
     syncBox()
 
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -7394,8 +7860,9 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       }
       sourceListBody.innerHTML = list
         .map((s) =>
-          '<label data-src-row="' + escapeHtml(s.name) + '" style="display:flex;align-items:center;gap:8px;padding:5px 2px;cursor:pointer">' +
-          '<input type="checkbox" data-src-id="' + escapeHtml(s.id) + '" />' +
+          '<label data-src-row="' + escapeHtml(s.name) + '" style="display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-1);cursor:pointer">' +
+          '<input type="checkbox" data-src-id="' + escapeHtml(s.id) + '" data-src-name="' + escapeHtml(s.name) + '"' +
+          (sourceListIds.includes(s.id) ? ' checked' : '') + ' />' +
           '<span>' + escapeHtml(s.name) + '</span></label>'
         )
         .join('')
@@ -7405,14 +7872,31 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       updateSourceListCount()
     }
 
-    const closeSourceListModal = (): void => {
+    // 弹窗有两种去处：
+    //   · 来源胶囊打开的（intoBox=false）→ 选中的来源成为「数据源清单」这路来源，
+    //     与网段采样、自定义列表并列合并，不改动输入框内容；
+    //   · 「加载数据源清单」按钮打开的（intoBox=true）→ 清单原文填进输入框，
+    //     用户可以看到、编辑原文，这是老路径，保留不动。
+    let sourceListIntoBox = false
+
+    const closeSourceListModal = (fromCancel = false): void => {
       if (sourceListMask) sourceListMask.hidden = true
+      // 胶囊点开后又取消：没有选任何来源时不能停在高亮态，否则勾着却什么都不测
+      if (fromCancel && sourceListIds.length === 0) {
+        document.getElementById('chipSourceList')?.setAttribute('aria-pressed', 'false')
+      }
+      renderSourceChipState()
     }
 
-    const openSourceListModal = (): void => {
+    const openSourceListModal = (intoBox = false): void => {
+      sourceListIntoBox = intoBox
       if (sourceListMask) sourceListMask.hidden = false
       const search = document.getElementById('sourceListSearch') as HTMLInputElement | null
       if (search) search.value = ''
+      const title = document.getElementById('sourceListModalTitle')
+      if (title) title.textContent = intoBox ? '加载数据源清单到输入框' : '选择数据源清单'
+      const apply = document.getElementById('btnSourceListApply')
+      if (apply) apply.textContent = intoBox ? '加载所选来源' : '加入候选来源'
       if (sourceListBody) sourceListBody.innerHTML = '<p class="country-empty">（正在加载数据源…）</p>'
       void (async () => {
         try {
@@ -7442,10 +7926,10 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
     }
     document.getElementById('btnSourceListAll')?.addEventListener('click', () => setAllSources(true))
     document.getElementById('btnSourceListNone')?.addEventListener('click', () => setAllSources(false))
-    document.getElementById('btnSourceListClose')?.addEventListener('click', closeSourceListModal)
-    document.getElementById('btnSourceListCancel')?.addEventListener('click', closeSourceListModal)
+    document.getElementById('btnSourceListClose')?.addEventListener('click', () => closeSourceListModal(true))
+    document.getElementById('btnSourceListCancel')?.addEventListener('click', () => closeSourceListModal(true))
     sourceListMask?.addEventListener('click', (ev) => {
-      if (ev.target === sourceListMask) closeSourceListModal()
+      if (ev.target === sourceListMask) closeSourceListModal(true)
     })
 
     document.getElementById('btnSourceListApply')?.addEventListener('click', () => {
@@ -7453,11 +7937,32 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
         ? Array.from(sourceListBody.querySelectorAll<HTMLInputElement>('input[data-src-id]:checked'))
         : []
       const ids = boxes.map((box) => box.getAttribute('data-src-id') || '').filter(Boolean)
+      const names = boxes.map((box) => box.getAttribute('data-src-name') || box.getAttribute('data-src-id') || '')
       const hint = document.getElementById('candidateHint')
       if (ids.length === 0) {
         if (hint) hint.textContent = '请先勾选至少一个数据源。'
         return
       }
+
+      // 胶囊路径：只记录「用哪几份清单」，候选由后端在优选时拉取并合并，
+      // 不进输入框 —— 用户不必为了用清单而先看懂这个输入框。
+      if (!sourceListIntoBox) {
+        sourceListIds = ids
+        sourceListNames = names
+        document.getElementById('chipSourceList')?.setAttribute('aria-pressed', 'true')
+        renderSourceChipState()
+        syncBox()
+        closeSourceListModal()
+        log('候选来源加入 ' + ids.length + ' 份数据源清单', 'ok')
+        void previewSourceLists()
+        // 从对比面板点进来的：挑完立刻按当前参数重跑，用户只需点一次
+        if (pendingRerunAfterPick) {
+          pendingRerunAfterPick = false
+          document.getElementById('btnScan')?.click()
+        }
+        return
+      }
+
       if (hint) hint.textContent = '正在拉取 ' + ids.length + ' 个数据源清单…'
       closeSourceListModal()
       void (async () => {
@@ -7468,10 +7973,10 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
             return
           }
           if (text) text.value = res.raw
-          if (modeSel) {
-            modeSel.value = 'custom'
-            syncBox()
-          }
+          // 填进输入框的地址算「自定义列表」这路来源，必须勾上才参与优选
+          document.getElementById('chipCustom')?.setAttribute('aria-pressed', 'true')
+          renderSourceChipState()
+          syncBox()
           await refreshCandidateHint()
           log('已从 ' + (res.selected || ids.length) + ' 个数据源加载 ' + res.count + ' 个候选', 'ok')
           if ((res.dropped || 0) > 0) {
@@ -7488,7 +7993,14 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       })()
     })
 
-    document.getElementById('btnLoadSourceList')?.addEventListener('click', openSourceListModal)
+    // 对比面板的「用数据源清单再跑一次」直接打开选择器（不进输入框）
+    openSourcePickerForCompare = () => openSourceListModal(false)
+
+    document.getElementById('btnLoadSourceList')?.addEventListener('click', () => openSourceListModal(true))
+    document.getElementById('btnSourceListManage')?.addEventListener('click', () => {
+      closeSourceListModal()
+      switchPage('sources')
+    })
   }
 
   /** 渲染反代体检结果表 */
@@ -7615,12 +8127,11 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
           log('请填写 UUID，或点「从面板读取」', 'warn')
           return
         }
-        // 候选来源为「默认」时用内置清单（随版本发布），不需要用户填任何东西；
-        // 选「自定义列表」时才要求有内容。
-        const useBuiltin = sourceMode === 'default'
+        // 反代优选走内置 Proxy IP 源，与「候选来源」胶囊无关：
+        // 勾了自定义列表又没内容时才算配置错误，否则一律用内置源。
         const raw = candidateText().trim()
-        if (!useBuiltin && !raw) {
-          log('候选来源选了「自定义列表」但内容为空：请粘贴/导入 IP，或切回「默认」用内置清单', 'warn')
+        if (readSourcePick().custom && !raw) {
+          log('勾选了「自定义列表」但地址为空：请粘贴 / 导入 IP，或取消这个来源改用内置 Proxy IP 源', 'warn')
           return
         }
 
@@ -7639,7 +8150,7 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
             rounds: Number($('optRelayRounds').value) || 2,
             top: Number($('optRelayTop').value) || 10,
             timeoutMs: Number($('optRelayTimeout').value) || 12000,
-            candidates: useBuiltin ? '' : raw,
+            candidates: readSourcePick().custom ? raw : '',
             // 校验网址：留空 = 用内置清单；填了会先由后端剔除非 CF 网段网址
             verifyHosts: ((document.getElementById('optRelayVerifyHosts') as HTMLTextAreaElement | null)?.value || '')
               .split(/\r?\n|,/)
@@ -7855,7 +8366,7 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       return
     }
     const parts: string[] = []
-    if (version) parts.push(`<b>📋 ${escapeHtml(version)} 更新内容</b><br>`)
+    if (version) parts.push(`<b><svg class="icon" aria-hidden="true"><use href="#icon-list"></use></svg> ${escapeHtml(version)} 更新内容</b><br>`)
     for (const raw of body.split('\n')) {
       const line = escapeHtml(raw.trim())
       if (!line) {
@@ -8389,6 +8900,12 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
       // 直接读 payload.entries.length 会抛 TypeError，进度条门控就一直关不掉
       // （之后回填 / 部署的日志又来改进度条）。收尾放在最前面，无论后面怎样都生效。
       const entries = Array.isArray(payload && payload.entries) ? payload.entries : []
+      // 用户停止：不渲染结果、不刷新历史，进度条停在「已停止」。
+      if (payload && payload.canceled) {
+        showScanCanceled()
+        return
+      }
+      setScanRunningUI(false)
       // 优选结束 → 总进度条收尾到 100%。
       //
       // ⚠️ 早前只有**失败**路径会调 `finishScanProgress`，成功时进度条永远停在
@@ -8739,7 +9256,7 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
         '<td>' + srcEsc(s.type) + '</td>' +
         '<td style="max-width:220px;word-break:break-all">' + srcEsc(s.url || s.query || '—') +
         (s.url ? '' : '<br><span class="muted">上限 ' + (s.maxResults || 200) + '</span>') + '</td>' +
-        '<td>' + (s.enabled ? '✅' : '⏸') + '</td>' +
+        '<td>' + (s.enabled ? '启用' : '暂停') + '</td>' +
         '<td>' + s.intervalHours + '</td>' +
         '<td>' + srcTime(s.lastSyncAt) + '</td>' +
         '<td>' + state + '</td>' +
@@ -8814,11 +9331,11 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
     $text('srcPoolEmpty').hidden = true
     tbody.innerHTML = slice.map((c) => {
       const light = c.lightCheck
-        ? (c.lightCheck.tcpOk && c.lightCheck.tlsOk ? '✅ ' + (c.lightCheck.tlsMs || 0) + 'ms' : '❌')
+        ? (c.lightCheck.tcpOk && c.lightCheck.tlsOk ? '✓ ' + (c.lightCheck.tlsMs || 0) + 'ms' : '✗')
         : '未测'
       const full = c.fullTest && c.fullTest.wsOk
-        ? '✅ ' + (c.fullTest.speedMBps || 0).toFixed(1) + ' MB/s ' + (c.fullTest.colo || '')
-        : (c.fullTest && c.fullTest.wsOk === false ? '❌' : '—')
+        ? '✓ ' + (c.fullTest.speedMBps || 0).toFixed(1) + ' MB/s ' + (c.fullTest.colo || '')
+        : (c.fullTest && c.fullTest.wsOk === false ? '✗' : '—')
       return '<tr>' +
         '<td><input type="checkbox" data-src-key="' + srcEsc(c.key) + '"' + (srcSelected.has(c.key) ? ' checked' : '') + ' /></td>' +
         '<td><code>' + srcEsc(c.key) + '</code></td>' +
@@ -9126,6 +9643,12 @@ import { buildRelayDeployScript, parseRelayInitOutput, randomRelayToken } from '
 
   document.addEventListener('DOMContentLoaded', async () => {
     bindSourcesPage()
+    // 内核版本下拉框：**按需**拉取（不联网也能部署，只是只有「最新」一项）。
+    const kernelSelEl = document.getElementById('deployKernelVersion') as HTMLSelectElement | null
+    if (kernelSelEl) {
+      kernelSelEl.addEventListener('mousedown', () => { void loadKernelOptions() })
+      kernelSelEl.addEventListener('focus', () => { void loadKernelOptions() })
+    }
     document.getElementById('nav')!.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest('button[data-page]') as HTMLElement | null
       if (btn) switchPage(btn.dataset.page!)

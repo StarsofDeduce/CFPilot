@@ -59,4 +59,6 @@
     <color name="status_error_fg">#DC2626</color>
 
     <color name="bottom_bar_bg">#F2EEF3FB</color>
+    <!-- 自适应图标底板色（上游 v0.82.0 品牌图标） -->
+    <color name="ic_launcher_background">#0C8C99</color>
 </resources>
