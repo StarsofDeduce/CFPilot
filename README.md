@@ -1,9 +1,13 @@
+<p align="center">
+  <img src="assets/brand/cfpilot-lockup.svg" alt="CFPilot" width="360">
+</p>
+
 # CFPilot
 
 > [!NOTE]
 > **UI 美化分支声明 & 致谢原作者**
 >
-> 本仓库是基于原作者 [@xmwengxing](https://github.com/xmwengxing) 的开源项目 **[xmwengxing/CFPilot](https://github.com/xmwengxing/CFPilot)** 制作的 **全端 UI 美化分支**（当前已同步至上游 `v0.73.1`，继续遵循原项目 `AGPL-3.0-only` 协议）。
+> 本仓库是基于原作者 [@xmwengxing](https://github.com/xmwengxing) 的开源项目 **[xmwengxing/CFPilot](https://github.com/xmwengxing/CFPilot)** 制作的 **全端 UI 美化分支**（当前已同步至上游 `v0.82.0`，继续遵循原项目 `AGPL-3.0-only` 协议）。
 >
 > - **完整保留原功能**：全部代理内核、部署流程、真连接优选、盲中继 / 云监测台、异地组网（+mesh）及后端逻辑均原样来自上游仓库。
 > - **全端统一 Nocturnal Marine（深海烟熏暗色）& Soft Mist（淡雾浅蓝紫浅色）双主题**：

@@ -78,6 +78,8 @@ type meshLifecycle struct {
 	seenPunchReply map[NodeID]uint64
 	// hardSymCursor 是硬对称洗牌扫描的游标（每对端一份，跨轮推进、不重复端口）。
 	hardSymCursor map[NodeID]uint32
+	// poolStarted 记录每个对端最近一次已开池的会话号（同一 nonce 不重复开池）。
+	poolStarted map[NodeID]uint64
 
 	// wireVersions 记录每个对端的线速版本（ADR-0016）：控制帧与数据帧都按它编码。
 	// 只从能成功解码的入站帧学习，未知对端按 v2。
@@ -114,6 +116,10 @@ type meshLifecycle struct {
 	// 丢弃原因分类（W3，见 drops.go）：五种原因分开记，避免「有丢包」无法行动。
 	drops     dropCounters
 	statsStop chan struct{}
+
+	// tcpListen 是 TCP 直连监听（TCPListen 为空时为 nil）。
+	// 与 UDP 并行工作：任何一侧通了都算连通，上层不区分承载。
+	tcpListen *tcpTransport
 
 	// 阶段 2：降级控制器与 UDP 探针
 	degrade   *DegradeController
@@ -311,6 +317,19 @@ func (m *meshLifecycle) start(ctx context.Context, dialRoom func(context.Context
 	m.cancel = cancel
 	m.runCtx = runCtx
 
+	// 3.5 TCP 直连监听（可选）。失败**不阻断启动**：UDP / 中继照常工作，
+	// 只是少一条回退通路 —— 为了一个可选能力让整个组网起不来是不划算的。
+	if s := strings.TrimSpace(m.cfg.TCPListen); s != "" {
+		if ln, tcpErr := startTCPListener(s); tcpErr != nil {
+			log.Printf("[mesh] TCP 直连监听未启用: %v", tcpErr)
+		} else {
+			m.tcpListen = ln
+			if m.cfg.Verbose {
+				log.Printf("[mesh] TCP 直连监听已就绪: %s", ln.addr.String())
+			}
+		}
+	}
+
 	// 4. FSM（sendFn 经 peer 的 PeerLink 发帧）
 	m.links = make(map[NodeID]PeerLink)
 	m.peerStatic = make(map[NodeID][]byte)
@@ -354,8 +373,14 @@ func (m *meshLifecycle) start(ctx context.Context, dialRoom func(context.Context
 	})
 
 	// 5. 为每个静态 peer 建 link + 记录虚拟 IP（用 peer NodeID 派生的占位 IP 不便，留空由实际发现填）
+	//
+	// 标记了 TCP 的对端**不建 UDP 链路**（对齐 MobiHop node.rs:2064「seed 声明 tcp：
+	// 跳过 UDP 建链，交由 TCP 传输器连接」）：UDP 链路一旦占住 links 槽位，
+	// 后面的 TCP 直连就会被判成「已有直连」而拒掉，等于 TCP 永远挂不上。
 	for _, p := range m.cfg.Peers {
-		m.links[p.NodeID] = m.hub.LinkTo(seedAddrs[p.NodeID])
+		if !p.TCP {
+			m.links[p.NodeID] = m.hub.LinkTo(seedAddrs[p.NodeID])
+		}
 		m.peerStatic[p.NodeID] = append([]byte(nil), p.StaticPub...)
 		m.vipTable.Add(net.ParseIP(p.VirtualIP), p.NodeID)
 	}
@@ -470,22 +495,7 @@ func (m *meshLifecycle) start(ctx context.Context, dialRoom func(context.Context
 		if isNew && m.gossip != nil {
 			go func() {
 				m.refreshNeighbors()
-				payload, err := m.gossip.SnapshotBytes(0)
-				if err != nil {
-					return
-				}
-				var broadcast NodeID
-				for i := range broadcast {
-					broadcast[i] = 0xff
-				}
-				frame, err := (&Frame{
-					Version: m.wireVersionFor(id),
-					Type:    MsgGossip, TTL: DefaultTTL,
-					Src: m.cfg.NodeID, Dst: broadcast, Payload: payload,
-				}).Encode()
-				if err == nil {
-					_ = link.Send(runCtx, frame)
-				}
+				m.sendGossipFrames(runCtx, link, m.wireVersionFor(id))
 			}()
 		}
 	})
@@ -502,6 +512,8 @@ func (m *meshLifecycle) start(ctx context.Context, dialRoom func(context.Context
 		m.wg.Add(1)
 		go m.roomGossipLoop(runCtx)
 	}
+	// TCP 直连（可选）：监听侧接受入站，拨号侧为标记了 TCP 的对端维持长连接。
+	m.startTCPLoops(runCtx)
 
 	// 6.0a STUN 探测（后台异步，失败只记状态）：跨 NAT 的第一步。
 	// 必须复用 m.hub 的 socket —— 换 socket 会拿到不同 NAT 映射，打洞端口对不上。
@@ -522,9 +534,14 @@ func (m *meshLifecycle) start(ctx context.Context, dialRoom func(context.Context
 		m.natMu.Unlock()
 		// 第二轮 IPv6：只为了拿反射地址（无 NAT 即本机全球地址），
 		// 它是「免端口映射直连」的直接依据。失败不降级也不报错。
-		nat6 := DiscoverNatFamily(runCtx, m.hub, m.cfg.StunServers, timeout, 6)
-		if v6 := v6Reflexive(nat6); v6 != "" {
-			nat4.Reflexive6 = v6
+		//
+		// 关掉双栈监听时**必须**跳过这一轮：Reflexive6 会成为打洞的 IPv6 候选，
+		// 而 IPv6 没有 NAT，候选直接可达 —— 链路会走 IPv6 直连，打洞逻辑一行都不执行。
+		if !m.cfg.DisableListenDual {
+			nat6 := DiscoverNatFamily(runCtx, m.hub, m.cfg.StunServers, timeout, 6)
+			if v6 := v6Reflexive(nat6); v6 != "" {
+				nat4.Reflexive6 = v6
+			}
 		}
 		m.natMu.Lock()
 		m.nat = nat4
@@ -538,14 +555,23 @@ func (m *meshLifecycle) start(ctx context.Context, dialRoom func(context.Context
 	// UdpProbe (0x08) 由 UdpHub.demux 直接交探针跟踪器（对齐 observe_probes），
 	// 不进普通 peer 队列 —— 降级后 active=WSS 时 UDP 探针仍能被接收。
 	// **始终注册**：普通模式也要靠它算 RTT / 打洞保活。
-	m.hub.SetProbeHandler(func(frame []byte) {
+	m.hub.SetProbeHandler(func(remote *net.UDPAddr, frame []byte) {
 		if m.probes == nil {
 			return
 		}
-		if parsed, derr := Decode(frame); derr == nil {
+		parsed, derr := Decode(frame)
+		if derr == nil {
 			m.learnWireVersion(parsed.Src, parsed.Version)
 		}
-		_, _ = m.probes.OnProbeFrame(runCtx, frame)
+		_, _ = m.probes.onProbeFrameFrom(runCtx, remote, frame)
+		if derr != nil {
+			return
+		}
+		// Pong 从对端真实地址回来 ⇒ 该地址 UDP 双向可达，直接升级为中继替代腿。
+		// 打洞打不通时这是唯一能让链路脱离中继的证据（见 upgradeFromProbe）。
+		if src := m.probes.PongSource(parsed.Src); src != nil {
+			m.upgradeFromProbe(parsed.Src, src)
+		}
 	})
 
 	// 控制帧（HolePunch / RelayMgmt）的独立入站观察通道：在 demux 分流前按真实源地址处理，
@@ -635,14 +661,6 @@ func (m *meshLifecycle) start(ctx context.Context, dialRoom func(context.Context
 				case <-ticker.C:
 					// 反熵：先刷新本机邻居质量，再带全量 LSDB 广播（MobiHop gossip.rs 语义）。
 					m.refreshNeighbors()
-					payload, err := m.gossip.SnapshotBytes(0)
-					if err != nil {
-						continue
-					}
-					var broadcast NodeID
-					for i := range broadcast {
-						broadcast[i] = 0xff
-					}
 					// ⚠️ 版本必须**按对端**分别编码：广播帧只有头字节不同，
 					// 但混合集群里 v1 节点会丢弃 0x02 帧（Gossip 收不到 ⇒ 拓扑永远不收敛）。
 					m.mu.Lock()
@@ -656,16 +674,7 @@ func (m *meshLifecycle) start(ctx context.Context, dialRoom func(context.Context
 					}
 					m.mu.Unlock()
 					for _, p := range pairs {
-						frame, ferr := (&Frame{
-							Version: m.wireVersionFor(p.id),
-							Type:    MsgGossip, TTL: DefaultTTL,
-							Src: m.cfg.NodeID, Dst: broadcast,
-							Payload: payload,
-						}).Encode()
-						if ferr != nil {
-							continue
-						}
-						_ = p.link.Send(runCtx, frame)
+						m.sendGossipFrames(runCtx, p.link, m.wireVersionFor(p.id))
 					}
 				}
 			}
@@ -854,16 +863,50 @@ func (m *meshLifecycle) sendRoomGossip(ctx context.Context, room *WssRoom) {
 		return
 	}
 	m.refreshNeighbors()
-	payload, err := m.gossip.SnapshotBytes(0)
+	// 拆成多条：单个描述符逼近帧上限时，单帧版本只能退化成「只发本地那条」，
+	// 其余节点永远同步不到，拓扑不收敛（见 Gossip.SnapshotFrames）。
+	payloads, err := m.gossip.SnapshotFrames(0)
 	if err != nil {
 		return
 	}
-	frame, err := (&Frame{
-		Version: WireVersionDefault, Type: MsgGossip, TTL: DefaultTTL,
-		Src: m.cfg.NodeID, Dst: broadcastNodeID(), Payload: payload,
-	}).Encode()
-	if err == nil {
-		_ = room.Link(m.cfg.NodeID).Send(ctx, frame)
+	link := room.Link(m.cfg.NodeID)
+	for _, payload := range payloads {
+		frame, err := (&Frame{
+			Version: WireVersionDefault, Type: MsgGossip, TTL: DefaultTTL,
+			Src: m.cfg.NodeID, Dst: broadcastNodeID(), Payload: payload,
+		}).Encode()
+		if err != nil {
+			continue
+		}
+		_ = link.Send(ctx, frame)
+	}
+}
+
+// sendGossipFrames 把当前 LSDB 反熵快照拆帧发给一条链路。
+//
+// 单个描述符逼近帧上限时，单帧版本（SnapshotBytes）只能退化成「只发本地那条」，
+// 其余节点永远同步不到，拓扑不收敛。拆帧后一轮里所有候选都能发出去。
+func (m *meshLifecycle) sendGossipFrames(ctx context.Context, link PeerLink, version byte) {
+	if m.gossip == nil || link == nil {
+		return
+	}
+	payloads, err := m.gossip.SnapshotFrames(0)
+	if err != nil {
+		return
+	}
+	var broadcast NodeID
+	for i := range broadcast {
+		broadcast[i] = 0xff
+	}
+	for _, payload := range payloads {
+		frame, ferr := (&Frame{
+			Version: version, Type: MsgGossip, TTL: DefaultTTL,
+			Src: m.cfg.NodeID, Dst: broadcast, Payload: payload,
+		}).Encode()
+		if ferr != nil {
+			continue
+		}
+		_ = link.Send(ctx, frame)
 	}
 }
 
@@ -1201,9 +1244,13 @@ func (m *meshLifecycle) recvFromPeer(loopCtx context.Context, id NodeID, link Pe
 			continue
 		}
 		if parsed.Type == MsgUdpProbe {
-			if m.probes != nil {
-				_, _ = m.probes.OnProbeFrame(loopCtx, frame)
+			if m.probes == nil {
+				continue
 			}
+			// 这条路径的帧来自已建立的链路（读循环），源地址由 link 提供：
+			// WSS / 中继腿的 PeerAddr 不是对端真实地址，因此这里**不做**直连升级，
+			// 只交给直连来源的 demux 回调（见 SetProbeHandler 注册处）。
+			_, _ = m.probes.OnProbeFrame(loopCtx, frame)
 			continue
 		}
 		var sess *Session
@@ -1235,8 +1282,14 @@ func (m *meshLifecycle) Stop() error {
 	}
 	tun, hub, degrade := m.tun, m.hub, m.degrade
 	room := m.room
+	tcpLn := m.tcpListen
 	m.cancel()
 	m.mu.Unlock()
+
+	// 关掉 TCP 监听，唤醒阻塞在 Accept 上的循环。
+	if tcpLn != nil {
+		_ = tcpLn.Close()
+	}
 
 	m.portMapMu.Lock()
 	pm := m.portMap
@@ -1269,6 +1322,7 @@ func (m *meshLifecycle) Stop() error {
 	m.links = nil
 	m.recvLoops = nil
 	m.degrade = nil
+	m.tcpListen = nil
 	m.mu.Unlock()
 	return nil
 }
@@ -1449,6 +1503,10 @@ func peerTransportName(link PeerLink) string {
 		return ""
 	case *WssRoomPeer, *WssLink:
 		return "wss"
+	case *TcpLink:
+		// TCP 直连必须与 UDP 区分：面板要能看出「这条是 TCP 回退通路」，
+		// 否则 UDP 被限速时用户会误以为 UDP 直连仍然正常。
+		return "tcp"
 	}
 	if link.IsRelayed() {
 		return "relay"

@@ -318,6 +318,13 @@ interface Window {
      */
     checkEdgeDeployment?(): Promise<CFPilotEdgeCheckResult>
 
+    /**
+     * 列出可指定 / 回滚的内核版本（只读，不部署）。
+     *
+     * 查询失败返回空列表；界面据此提示「查不到」，不影响部署入口。
+     */
+    listKernelVersions?(): Promise<{ versions: string[]; current: string }>
+
     runDeploy(
       params: {
         mode: 'auto' | 'fresh' | 'update'
@@ -347,6 +354,14 @@ interface Window {
          * ⚠️ 与账户里的 panelPassword（改已部署面板密码用）严格分开。
          */
         panelPassword?: string
+        /**
+         * 指定本次部署的内核版本（回滚 / 钉版本）。
+         *
+         * 留空 = 自动选版（内核通道 → 包 Release → 内置）。
+         * 传了就**不再**自动选版 —— 回滚要的是旧版，自动选版会把它升回去。
+         * 取值：202612051139 / kernel-v202612051139 / 0.73.0。
+         */
+        kernelVersion?: string
       },
       kvNamespaceId?: string    ): Promise<{
       /**
@@ -491,10 +506,19 @@ interface Window {
       /**
        * 自定义候选（原始文本，留空则按网段采样）。
        *
-       * 用户导入 csv / txt / 粘贴列表时走这里 —— 后端会跳过网段采样，
-       * 直接用清洗出来的 IP。
+       * 用户导入 csv / txt / 粘贴列表时走这里。给了这一项且
+       * `sampleSources` 不为 true 时，后端只用这些地址，不追加网段采样。
        */
       candidates?: string
+      /**
+       * 一并参与本次优选的数据源清单 ID。
+       *
+       * 与 `candidates` 可以同时存在：清单地址与手填地址合并去重后一起测，
+       * 结果按来源分组，界面据此对比「哪种来源更快」。
+       */
+      mergedSources?: string[]
+      /** 为 true 表示给了 `candidates` 也追加网段采样（网段采样 + 清单 + 手填三者合并）。 */
+      sampleSources?: boolean
     }): Promise<{
       /** 同上：Go 版异步执行时只返回 `started`，结果走 SSE 的 scan-result */
       ok?: boolean
@@ -502,6 +526,8 @@ interface Window {
       count?: number
       copyable?: string
       error?: string
+      /** 用户点了停止：本轮不保存结果，界面按「已停止」收尾 */
+      canceled?: boolean
     }>
     /** 自动识别数据面域名（优先自定义域名，回落 pages.dev） */
     detectScanHost(): Promise<{
@@ -611,6 +637,25 @@ interface Window {
       dropped?: number
       errors?: string[]
     }>
+
+    /**
+     * 只取回选中的清单并计数，不返回原文。
+     * 勾选清单后立刻调用：开始优选之前就能看到候选规模。
+     */
+    previewSources(ids: string[]): Promise<{
+      ok: boolean
+      sources?: Array<{ id: string; name: string; count: number; error?: string }>
+      selected?: number
+      /** 各清单地址数之和（同一地址可能被多份清单列出） */
+      total?: number
+      /** 跨清单去重后的地址数 */
+      unique?: number
+      truncated?: boolean
+      error?: string
+    }>
+
+    /** 停止正在进行的优选：中断探针，结果不保存、不当作成功返回 */
+    cancelScan(): Promise<{ ok: boolean; note?: string; error?: string }>
 
     /**
      * 读取本机保存的优选历史（最新在前）。
@@ -1235,6 +1280,20 @@ interface ScheduledTaskStatus {
   at: number
 }
 
+/** 优选结果的一种候选来源及其统计（界面按来源分组对比） */
+interface ScanSourceSummary {
+  /** 来源标签：网段采样 / 自定义列表 / 具体清单名 */
+  label: string
+  /** 进入候选的地址个数 */
+  count: number
+  /** 最终进入结果表的个数 */
+  passed: number
+  /** 这些结果的稳态下行均值（跳过测速时为 0） */
+  avgSpeedMBps: number
+  /** 这些结果里最快的一条 */
+  maxSpeedMBps: number
+}
+
 interface CFPilotScanResult {  entries: Array<{
     ip: string
     port: number
@@ -1244,9 +1303,15 @@ interface CFPilotScanResult {  entries: Array<{
     latency: number
     tlsMs: number
     speed: number
+    /** 该候选来自哪种来源（网段采样 / 自定义列表 / 清单名）；旧记录没有该字段 */
+    source?: string
   }>
   copyable: string
   stats: Record<string, number>
+  /** 按来源分组的候选数与实测均速 */
+  sourceSummaries?: ScanSourceSummary[]
+  /** 用户点了停止：本轮没有可用结果，界面按「已停止」收尾 */
+  canceled?: boolean
   skippedSpeed?: boolean
   /** 解析后的地址族（auto 已解析成 v4 或 both） */
   family?: string

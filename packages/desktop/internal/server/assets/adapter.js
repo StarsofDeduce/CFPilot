@@ -381,6 +381,14 @@
       return post('/api/deploy/check', { kvNamespaceId: kvNamespaceId || '' })
     },
 
+    // 可指定 / 回滚的内核版本（只读，不部署）。
+    //
+    // 浏览器与容器外壳没有这个方法，界面必须 feature-detect ——
+    // 所以这里是可选的（?），与 globals.d.ts 的声明一致。
+    listKernelVersions: function () {
+      return get('/api/deploy/kernels')
+    },
+
     // 读取清单里保存的面板凭据（面板地址 / 密码 / UUID / WS 路径）。
     //
     // 云端环境变量是加密的，所以这是用户拿回面板密码的唯一途径。
@@ -576,7 +584,9 @@
           settled = true
           unsub()
           clearTimeout(timer)
-          if (payload && payload.ok === false) {
+          // 用户主动停止不算失败：界面要显示「已停止」而不是报错，
+          // 所以带 canceled 标记的 payload 走 resolve。
+          if (payload && payload.ok === false && !payload.canceled) {
             reject(new Error((payload && payload.error) || '优选失败'))
           } else {
             resolve(payload)
@@ -591,7 +601,14 @@
           reject(new Error('优选超时（超过 10 分钟未返回结果）'))
         }, 10 * 60 * 1000)
 
-        post('/api/scan/run', params || {}).catch(function (err) {
+        post('/api/scan/run', params || {}).then(function (res) {
+          // 还没开始探针就被取消（例如正在拉清单）：不会再有 scan-result。
+          if (settled || !res || !res.canceled) return
+          settled = true
+          unsub()
+          clearTimeout(timer)
+          resolve(res)
+        }).catch(function (err) {
           if (settled) return
           settled = true
           unsub()
@@ -603,6 +620,24 @@
 
     scanStatus: function () {
       return get('/api/scan/status')
+    },
+
+    /**
+     * 停止正在进行的优选。
+     *
+     * 后端取消的是扫描上下文：阶段一 / 二 / 三的探针都会随之中断，
+     * 取消后不会保存历史，也不会把半截结果当成功返回。
+     */
+    cancelScan: function () {
+      return post('/api/scan/cancel', {})
+    },
+
+    /**
+     * 只取回选中的清单并计数（不返回原文）。
+     * 勾选清单后立刻调用，用户在开始优选之前就能看到候选规模。
+     */
+    previewSources: function (ids) {
+      return post('/api/sources/preview', { ids: ids || [] })
     },
 
     relayStatus: function () {
@@ -1401,7 +1436,7 @@
   /* ------------------------------------------------------------------ */
   /**
    * 把 #nav 移进标题横幅（logo 那一行），释放约 50px 纵向空间。
-   * 页签扁平化：背景与页面一致、之间用分隔线、激活时只高亮文字+下划线。
+   * 页签保留原生 segmented control 观感：底槽 + 凸起的选中段。
    * 只改桌面适配层，packages/ui 保持不动（面板 UI 不受影响）。
    */
   function applyFlatHeader() {
@@ -1415,15 +1450,13 @@
         var style = document.createElement('style')
         style.id = 'cfpilot-desktop-flat'
         style.textContent =
-          'header.top{display:flex;align-items:center;gap:14px;padding:8px 20px}' +
-          'header.top .brand .sub{margin-top:1px}' +
-          'header.top nav.tabs{background:transparent;border:none;border-radius:0;padding:0;margin:0;width:auto;max-width:none;flex:1 1 auto;justify-content:flex-start;gap:0;flex-wrap:nowrap}' +
-          'header.top nav.tabs button{flex:0 0 auto;min-width:0;padding:8px 13px;border-radius:0;position:relative;background:transparent}' +
-          'header.top nav.tabs button+button{border-left:1px solid var(--border)}' +
+          'header.top{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-2) var(--space-5)}' +
+          'header.top .brand .sub{margin-top:0}' +
+          'header.top nav.tabs{background:var(--bg-nav);border:1px solid var(--border);border-radius:var(--radius-md);padding:2px;margin:0;width:auto;max-width:none;flex:0 1 auto;justify-content:flex-start;gap:2px;flex-wrap:nowrap}' +
+          'header.top nav.tabs button{flex:0 0 auto;min-width:0;padding:var(--space-1) var(--space-3);border-radius:var(--radius-sm);position:relative;background:transparent}' +
           'header.top nav.tabs button:hover{background:var(--bg-hover);color:var(--text-main)}' +
-          'header.top nav.tabs button.active{background:transparent;color:var(--accent);font-weight:600;box-shadow:none}' +
-          'header.top nav.tabs button.active::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:2px;background:var(--accent);border-radius:2px 2px 0 0}' +
-          '@media(max-width:980px){header.top{flex-wrap:wrap;gap:8px 14px}header.top nav.tabs{order:10;flex:1 1 100%;overflow-x:auto;justify-content:flex-start}}' +
+          'header.top nav.tabs button.active{background:var(--bg-elevated);color:var(--text-main);font-weight:600;box-shadow:var(--shadow-sm)}' +
+          '@media(max-width:980px){header.top{flex-wrap:wrap;gap:var(--space-2) var(--space-4)}header.top nav.tabs{order:10;flex:1 1 100%;overflow-x:auto;justify-content:flex-start}}' +
           '@media(max-width:640px){header.top .brand .sub{display:none}}'
         document.head.appendChild(style)
       }
@@ -1492,7 +1525,7 @@
       '<div class="tb-actions">' +
       '<button type="button" data-win="min" title="最小化" aria-label="最小化"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><line x1="2" y1="6" x2="10" y2="6"/></svg></button>' +
       '<button type="button" data-win="max" title="最大化" aria-label="最大化"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="2" width="8" height="8" rx="1"/></svg></button>' +
-      '<button type="button" class="tb-close" data-win="close" title="关闭" aria-label="关闭"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg></button>' +
+      '<button type="button" class="tb-close" data-win="close" title="关闭" aria-label="关闭"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5"/></svg></button>' +
       '</div>'
     document.body.insertBefore(bar, document.body.firstChild)
 
