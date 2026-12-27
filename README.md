@@ -1,8 +1,33 @@
-<p align="center">
+<div align="center">
+
+<p>
   <img src="assets/brand/cfpilot-lockup.svg" alt="CFPilot" width="360">
 </p>
 
-# CFPilot
+# CFPilot · 全端 UI 美化分支
+
+**基于 [xmwengxing/CFPilot](https://github.com/xmwengxing/CFPilot) 的全端深海烟熏暗色（Nocturnal Marine）&amp; 淡雾浅色（Soft Mist）双主题美化分支**
+
+<sub>Cloudflare 代理微内核 · 本地真连接优选 · 盲中继与云监测台 · 异地组网（+mesh） · 同步上游 `v0.82.0`</sub>
+
+<p>
+  <strong>简体中文</strong>
+  &nbsp;·&nbsp;
+  <a href="./README.en.md">English</a>
+  &nbsp;·&nbsp;
+  <a href="./README.ja.md">日本語</a>
+  &nbsp;·&nbsp;
+  <a href="./README.fr.md">Français</a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Upstream-v0.82.0-1267b5?style=flat-square" alt="Upstream v0.82.0">
+  <img src="https://img.shields.io/badge/Themes-Nocturnal%20Marine%20%7C%20Soft%20Mist-1f6feb?style=flat-square" alt="Dual Themes">
+  <img src="https://img.shields.io/badge/Targets-Desktop%20%7C%20Android%20%7C%20%2Bmesh%20%7C%20Cloud-2782d5?style=flat-square" alt="Cross-Platform">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-2EA44F?style=flat-square" alt="AGPL-3.0-only"></a>
+</p>
+
+</div>
 
 > [!NOTE]
 > **UI 美化分支声明 & 致谢原作者**
@@ -670,7 +695,7 @@ npx -y cfpilot@latest scan
 ### API Token 权限
 
 在 [Cloudflare 控制台 → API Tokens](https://dash.cloudflare.com/profile/api-tokens)
-创建**自定义 Token**，按下面三项勾选（分类都是 **Account**，权限级别都是 **Read/**Edit）：
+创建**自定义 Token**，按下面三项勾选（分类都是 **Account**，权限级别都是 `Read` / `Edit`）：
 
 | 权限项（控制台显示名）             | 级别   | 分类                 | 用途                                   |
 | ----------------------- | ---- | ------------------ | :----------------------------------- |
